@@ -26,6 +26,10 @@
     <string name="problem_iwlan_network">iwlan has no usable network</string>
     <string name="problem_epdg">The ePDG tunnel isn\'t up</string>
     <string name="problem_none">Everything looks right. Try “Re-register” below.</string>
+    <string name="problem_wfc_off">Wi-Fi Calling itself is off for this SIM</string>
+    <string name="problem_wfc_roaming_off">Wi-Fi Calling while roaming is off — outgoing calls can be rejected with “Wi-Fi calling is not supported in this area”</string>
+    <string name="problem_carrier_wfc">The carrier config doesn\'t allow Wi-Fi Calling for this SIM</string>
+    <string name="problem_camped_abroad">This SIM is camped on a foreign network. If calls still fail with “not supported in this area”, the carrier is rejecting them by location — check the exit IP iwlan uses and your carrier\'s Wi-Fi Calling country rules.</string>
     <string name="fix_all">Fix everything</string>
     <string name="kick">Re-register (toggle backup calling off and on)</string>
 
@@ -35,6 +39,13 @@
     <string name="auto_switch_hint">Backup calling follows this setting, so keep it on</string>
     <string name="cross_sim">Backup calling (cross-SIM)</string>
     <string name="carrier_allows">Carrier allows cross-SIM</string>
+    <string name="carrier_allows_wfc">Carrier allows Wi-Fi Calling</string>
+    <string name="wfc">Wi-Fi Calling</string>
+    <string name="wfc_hint">Turning this on also enables roaming Wi-Fi Calling and prefers Wi-Fi over cellular</string>
+    <string name="wfc_roaming">Wi-Fi Calling while roaming</string>
+    <string name="wfc_roaming_hint">Needed when this SIM is camped on a foreign network, otherwise calls can be rejected by location</string>
+    <string name="serving_network">Serving network (MCC+MNC)</string>
+    <string name="roaming">roaming</string>
     <string name="ims">IMS</string>
     <string name="iwlan_network">iwlan network</string>
     <string name="epdg_tunnel">ePDG tunnel</string>
@@ -81,4 +92,9 @@
     <string name="log_iwlan_rejected">The system rejected the change</string>
     <string name="log_iwlan_failed">Couldn\'t change the exclusion list: %1$s</string>
     <string name="log_read_sims_failed">Couldn\'t read SIM info: %1$s</string>
+    <string name="log_wfc_on">%1$s: Wi-Fi Calling turned on (including roaming)</string>
+    <string name="log_wfc_off">%1$s: Wi-Fi Calling turned off</string>
+    <string name="log_wfc_roaming_on">%1$s: roaming Wi-Fi Calling turned on</string>
+    <string name="log_wfc_roaming_off">%1$s: roaming Wi-Fi Calling turned off</string>
+    <string name="log_wfc_unverified">%1$s: setting sent, but reading it back didn\'t confirm — the carrier config may be overriding it</string>
 </resources>

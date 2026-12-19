@@ -11,4 +11,6 @@ interface IPrivService {
     String setIwlanExcluded(boolean excluded) = 5;
     String fixAll() = 6;
     String kickIwlan() = 7;
+    String setWfc(int subId, boolean enabled) = 8;
+    String setWfcRoaming(int subId, boolean enabled) = 9;
 }

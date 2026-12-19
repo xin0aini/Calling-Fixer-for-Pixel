@@ -1,8 +1,10 @@
 package io.github.kangweizhu.backupcallingfixer;
 
+import android.content.Context;
 import android.os.IBinder;
 import android.os.PersistableBundle;
 import android.telephony.SubscriptionInfo;
+import android.telephony.TelephonyManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,6 +27,10 @@ public class PrivService extends IPrivService.Stub {
     static final String VPN_BY_GOOGLE = "com.google.android.apps.privacy.wildlife";
     static final int MOBILE_DATA_POLICY_AUTO_DATA_SWITCH = 3;
     static final String CALLING_PACKAGE = "com.android.shell";
+    /** ImsMmTelManager.WIFI_MODE_WIFI_PREFERRED. */
+    static final int WIFI_MODE_WIFI_PREFERRED = 2;
+
+    private static Context cachedContext;
 
     public PrivService() {
     }
@@ -110,6 +116,28 @@ public class PrivService extends IPrivService.Stub {
         return (int[]) call(isub(), "getActiveSubIdList", false);
     }
 
+    /**
+     * The Shizuku user service process has no Activity, but it is still an app process, so
+     * ActivityThread can hand us its Application context. Needed for ImsMmTelManager and
+     * TelephonyManager, which are Context system services rather than raw binders.
+     */
+    private static Context context() throws Exception {
+        if (cachedContext == null) {
+            cachedContext = (Context) Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication").invoke(null);
+        }
+        if (cachedContext == null) throw new IllegalStateException("no application context");
+        return cachedContext;
+    }
+
+    /** ImsMmTelManager for a subscription, via reflection to stay off hidden-API lists. */
+    private static Object mmTel(int subId) throws Exception {
+        Object imsManager = context().getSystemService(
+                Class.forName("android.telephony.ims.ImsManager"));
+        if (imsManager == null) throw new IllegalStateException("no ImsManager");
+        return call(imsManager, "getImsMmTelManager", subId);
+    }
+
     // ---- status ----
 
     @Override
@@ -121,6 +149,7 @@ public class PrivService extends IPrivService.Stub {
             s.put("defaultDataSub", dds);
 
             JSONObject names = new JSONObject();
+            java.util.Map<Integer, SubscriptionInfo> infosBySub = new java.util.HashMap<>();
             try {
                 @SuppressWarnings("unchecked")
                 List<SubscriptionInfo> infos =
@@ -129,6 +158,7 @@ public class PrivService extends IPrivService.Stub {
                     for (SubscriptionInfo info : infos) {
                         names.put(String.valueOf(info.getSubscriptionId()),
                                 info.getDisplayName() + "|" + info.getSimSlotIndex());
+                        infosBySub.put(info.getSubscriptionId(), info);
                     }
                 }
             } catch (Throwable t) {
@@ -166,8 +196,42 @@ public class PrivService extends IPrivService.Stub {
                                 "getConfigForSubIdWithFeature", sub, CALLING_PACKAGE, null);
                         o.put("crossSimAvailable",
                                 b.getBoolean("carrier_cross_sim_ims_available_bool"));
+                        o.put("wfcAvailable",
+                                b.getBoolean("carrier_wfc_ims_available_bool"));
+                        o.put("wfcRoamingDefault",
+                                b.getBoolean("carrier_default_wfc_ims_roaming_enabled_bool"));
+                        o.put("editableWfcMode",
+                                b.getBoolean("editable_wfc_mode_bool"));
+                        o.put("editableWfcRoamingMode",
+                                b.getBoolean("editable_wfc_roaming_mode_bool"));
                     } catch (Throwable ignored) {
                     }
+                }
+                SubscriptionInfo info = infosBySub.get(sub);
+                if (info != null) {
+                    o.put("homeMcc", info.getMccString());
+                    o.put("homeMnc", info.getMncString());
+                    o.put("carrierName", String.valueOf(info.getCarrierName()));
+                }
+                try {
+                    TelephonyManager tm = context()
+                            .getSystemService(TelephonyManager.class)
+                            .createForSubscriptionId(sub);
+                    o.put("servingOperator", tm.getNetworkOperator());
+                    o.put("networkRoaming", tm.isNetworkRoaming());
+                } catch (Throwable t) {
+                    o.put("servingError", err(t));
+                }
+                try {
+                    Object mm = mmTel(sub);
+                    o.put("wfcEnabled", (Boolean) call(mm, "isVoWiFiSettingEnabled"));
+                    o.put("wfcRoamingEnabled",
+                            (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
+                    o.put("wfcMode", (Integer) call(mm, "getVoWiFiModeSetting"));
+                    o.put("wfcRoamingMode",
+                            (Integer) call(mm, "getVoWiFiRoamingModeSetting"));
+                } catch (Throwable t) {
+                    o.put("wfcError", err(t));
                 }
                 JSONObject iw = iwlan.optJSONObject(String.valueOf(sub));
                 if (iw != null) o.put("iwlan", iw);
@@ -393,13 +457,75 @@ public class PrivService extends IPrivService.Stub {
         return events.toString();
     }
 
+    /**
+     * Turns Wi-Fi Calling itself on for a SIM, including while roaming, and prefers Wi-Fi
+     * (cross-SIM counts as Wi-Fi here) over cellular in both cases. Without the roaming half,
+     * a SIM that is camped on a foreign network can register IMS and still have outgoing
+     * calls rejected by the carrier with "service not allowed in this location", which the
+     * dialer shows as "Wi-Fi calling is not supported in this area".
+     */
+    private JSONObject wfcEvent(int subId, boolean enabled) {
+        try {
+            Object mm = mmTel(subId);
+            call(mm, "setVoWiFiSettingEnabled", enabled);
+            if (enabled) {
+                call(mm, "setVoWiFiRoamingSettingEnabled", true);
+                call(mm, "setVoWiFiModeSetting", WIFI_MODE_WIFI_PREFERRED);
+                call(mm, "setVoWiFiRoamingModeSetting", WIFI_MODE_WIFI_PREFERRED);
+            }
+            boolean verified = (Boolean) call(mm, "isVoWiFiSettingEnabled") == enabled
+                    && (!enabled || (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
+            return event("wfc", "subId", subId, "enabled", enabled, "verified", verified);
+        } catch (Throwable t) {
+            return event("wfc", "subId", subId, "enabled", enabled, "error", err(t));
+        }
+    }
+
+    private JSONObject wfcRoamingEvent(int subId, boolean enabled) {
+        try {
+            Object mm = mmTel(subId);
+            call(mm, "setVoWiFiRoamingSettingEnabled", enabled);
+            if (enabled) {
+                call(mm, "setVoWiFiRoamingModeSetting", WIFI_MODE_WIFI_PREFERRED);
+            }
+            boolean verified =
+                    (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled") == enabled;
+            return event("wfcRoaming", "subId", subId, "enabled", enabled,
+                    "verified", verified);
+        } catch (Throwable t) {
+            return event("wfcRoaming", "subId", subId, "enabled", enabled,
+                    "error", err(t));
+        }
+    }
+
+    @Override
+    public String setWfc(int subId, boolean enabled) {
+        JSONArray events = new JSONArray();
+        events.put(wfcEvent(subId, enabled));
+        if (enabled) events.put(kickEvent());
+        return events.toString();
+    }
+
+    @Override
+    public String setWfcRoaming(int subId, boolean enabled) {
+        JSONArray events = new JSONArray();
+        events.put(wfcRoamingEvent(subId, enabled));
+        if (enabled) events.put(kickEvent());
+        return events.toString();
+    }
+
     @Override
     public String fixAll() {
         JSONArray events = new JSONArray();
         try {
             int dds = defaultDataSub();
             for (int sub : activeSubs()) {
-                if (sub != dds) events.put(autoDataSwitchEvent(sub, true));
+                if (sub != dds) {
+                    events.put(autoDataSwitchEvent(sub, true));
+                    // Only the non-data SIM needs Wi-Fi Calling forced on; leave the
+                    // data SIM's own calling preference alone.
+                    events.put(wfcEvent(sub, true));
+                }
                 events.put(crossSimEvent(sub, true));
             }
         } catch (Throwable t) {
