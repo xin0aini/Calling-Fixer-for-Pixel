@@ -54,6 +54,14 @@ If it stops working later, for example after swapping SIMs, re-enabling an eSIM 
 - **"Switch mobile data automatically":** With this on, Android may move mobile data to SIM2 when SIM2 has a better connection. A SIM2 with no coverage or with data roaming off won't take over.
 - **Using it abroad:** Your Wi-Fi Calling carrier can tell from the connection that you're abroad. Carriers like Tello and T-Mobile officially support Wi-Fi Calling abroad, so this is fine. In an emergency, call the local emergency number.
 
+## "Wi-Fi calling is not supported in this area"
+
+If IMS shows as registered but an outgoing call fails with "Wi-Fi calling is not supported in this area", the carrier's IMS core rejected the call by location (SIP 403 "service not allowed in this location"). Registration succeeding does not rule this out.
+
+**Fix everything** now also turns on Wi-Fi Calling itself and Wi-Fi Calling while roaming for the non-data SIM, and prefers Wi-Fi over cellular in both cases. The roaming half matters when that SIM is camped on a foreign network: without it, calls are exactly the ones carriers reject by location. The SIM card in the app shows both switches, whether the carrier config allows Wi-Fi Calling, and the serving network (MCC+MNC) so you can see whether the SIM is camped abroad.
+
+If it still fails after that, the remaining causes are on the carrier side and no local setting can override them: the carrier geoblocks Wi-Fi Calling by the exit IP iwlan uses (note iwlan bypasses VPN by Google, so it exits via the data SIM's carrier), or the carrier bans Wi-Fi Calling in the country you are in. Check your carrier's Wi-Fi Calling country rules and emergency-address (E911) registration.
+
 ## Download and build
 
 Download the latest APK from [Releases](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/releases/latest). Every release is signed with the same key, so new versions install over old ones.

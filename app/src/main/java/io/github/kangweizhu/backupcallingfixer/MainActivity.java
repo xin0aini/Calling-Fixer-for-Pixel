@@ -235,6 +235,22 @@ public class MainActivity extends Activity {
                                 ? R.string.log_iwlan_added : R.string.log_iwlan_removed);
                     }
                     break;
+                case "wfc":
+                case "wfcRoaming": {
+                    String sim = simName(e.optInt("subId"));
+                    boolean on = e.optBoolean("enabled");
+                    if (error != null) {
+                        line = getString(R.string.log_setting_failed, sim, error);
+                    } else if (!e.optBoolean("verified", true)) {
+                        line = getString(R.string.log_wfc_unverified, sim);
+                    } else if (op.equals("wfc")) {
+                        line = getString(on ? R.string.log_wfc_on : R.string.log_wfc_off, sim);
+                    } else {
+                        line = getString(on ? R.string.log_wfc_roaming_on
+                                : R.string.log_wfc_roaming_off, sim);
+                    }
+                    break;
+                }
                 case "readSims":
                     line = getString(R.string.log_read_sims_failed, error);
                     break;
@@ -534,8 +550,34 @@ public class MainActivity extends Activity {
             c.addView(t);
         }
 
+        // Registration alone does not prove calls will go through: a carrier can still
+        // reject an outgoing call by location ("Wi-Fi calling is not supported in this
+        // area"), so surface the Wi-Fi Calling / roaming problems even when IMS is up.
+        List<String> problems = new ArrayList<>();
+        for (WfcDiagnosis.Problem p : WfcDiagnosis.diagnose(
+                target.has("wfcEnabled"), target.optBoolean("wfcEnabled"),
+                target.has("wfcRoamingEnabled"), target.optBoolean("wfcRoamingEnabled"),
+                target.has("wfcAvailable"), target.optBoolean("wfcAvailable"),
+                target.optString("homeMcc", null), target.optString("servingOperator", null),
+                target.optBoolean("networkRoaming"))) {
+            switch (p) {
+                case CARRIER_WFC_UNAVAILABLE:
+                    problems.add(getString(R.string.problem_carrier_wfc));
+                    break;
+                case WFC_OFF:
+                    problems.add(getString(R.string.problem_wfc_off));
+                    break;
+                case WFC_ROAMING_OFF:
+                    problems.add(getString(R.string.problem_wfc_roaming_off));
+                    break;
+                case CAMPED_ABROAD:
+                    // Only a warning when everything else is on: the carrier may still
+                    // geoblock by exit IP, which no local setting can override.
+                    if (ok) problems.add(getString(R.string.problem_camped_abroad));
+                    break;
+            }
+        }
         if (!ok) {
-            List<String> problems = new ArrayList<>();
             if (!target.optBoolean("autoDataSwitch")) problems.add(getString(R.string.problem_auto_switch));
             if (!target.optBoolean("crossSim")) problems.add(getString(R.string.problem_cross_sim));
             if (target.has("crossSimAvailable") && !target.optBoolean("crossSimAvailable")) {
@@ -548,11 +590,11 @@ public class MainActivity extends Activity {
                 problems.add(getString(R.string.problem_epdg));
             }
             if (problems.isEmpty()) problems.add(getString(R.string.problem_none));
-            for (String p : problems) {
-                TextView t = text("·  " + p, 13, R.color.text, false);
-                t.setPadding(0, dp(4), 0, 0);
-                c.addView(t);
-            }
+        }
+        for (String p : problems) {
+            TextView t = text("·  " + p, 13, R.color.text, false);
+            t.setPadding(0, dp(4), 0, 0);
+            c.addView(t);
         }
         c.addView(button(getString(R.string.fix_all), true, () -> run(svc -> svc.fixAll())));
         c.addView(button(getString(R.string.kick), false, () -> run(IPrivService::kickIwlan)));
@@ -574,10 +616,36 @@ public class MainActivity extends Activity {
         }
         c.addView(switchRow(getString(R.string.cross_sim), null,
                 o.optBoolean("crossSim"), (svc, on) -> svc.setCrossSim(sub, on)));
+        if (!isData && o.has("wfcEnabled")) {
+            c.addView(switchRow(getString(R.string.wfc), getString(R.string.wfc_hint),
+                    o.optBoolean("wfcEnabled"), (svc, on) -> svc.setWfc(sub, on)));
+            c.addView(switchRow(getString(R.string.wfc_roaming),
+                    getString(R.string.wfc_roaming_hint),
+                    o.optBoolean("wfcRoamingEnabled"),
+                    (svc, on) -> svc.setWfcRoaming(sub, on)));
+        }
         c.addView(divider());
         if (o.has("crossSimAvailable")) {
             boolean avail = o.optBoolean("crossSimAvailable");
             c.addView(statusRow(getString(R.string.carrier_allows), getString(avail ? R.string.yes : R.string.no), avail));
+        }
+        if (o.has("wfcAvailable")) {
+            boolean avail = o.optBoolean("wfcAvailable");
+            c.addView(statusRow(getString(R.string.carrier_allows_wfc),
+                    getString(avail ? R.string.yes : R.string.no), avail));
+        }
+        if (!isData && o.has("servingOperator")) {
+            String serving = o.optString("servingOperator");
+            boolean abroad = WfcDiagnosis.isCampedAbroad(o.optString("homeMcc", null),
+                    serving, o.optBoolean("networkRoaming"));
+            c.addView(statusRow(getString(R.string.serving_network),
+                    serving.isEmpty() ? getString(R.string.none)
+                            : serving + (abroad ? " · " + getString(R.string.roaming) : ""),
+                    !abroad));
+        }
+        if (o.has("wfcError")) {
+            c.addView(text(getString(R.string.error, o.optString("wfcError")),
+                    13, R.color.bad, false));
         }
         int tech = o.optInt("imsTech", -1);
         boolean reg = o.optBoolean("imsRegistered");
