@@ -6,6 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.8 — 2026-12-21
+
+- Faster settings: IMS features for a SIM are written in one batch
+  override/broker call instead of one per feature; both SIMs apply
+  in parallel during Enable selected / auto-apply; per-SIM status
+  state is prefetched in parallel.
+
 ## 0.1.7 — 2026-12-21
 
 - Fix app freeze when enabling base-station block: the blocking

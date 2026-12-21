@@ -267,6 +267,19 @@ public class PrivService extends IPrivService.Stub {
             } catch (Throwable ignored) {
             }
 
+            // Prefetch per-SIM broker state in parallel (cached afterwards).
+            {
+                java.util.List<Thread> prefetch = new java.util.ArrayList<>();
+                for (int sub : activeSubs()) {
+                    Thread t = new Thread(() -> {
+                        networkBlockState(sub);
+                        wfcState(sub);
+                    });
+                    t.start();
+                    prefetch.add(t);
+                }
+                for (Thread t : prefetch) t.join(30000);
+            }
             JSONArray subs = new JSONArray();
             for (int sub : activeSubs()) {
                 JSONObject o = new JSONObject();
@@ -789,6 +802,64 @@ public class PrivService extends IPrivService.Stub {
     @Override
     public String setImsFeature(int subId, String featureId, boolean enabled) {
         return new JSONArray().put(imsFeatureEvent(subId, featureId, enabled)).toString();
+    }
+
+    /**
+     * Batch form: many feature changes for one SIM in a single override/broker
+     * call instead of one broker launch per feature.
+     */
+    @Override
+    public String setImsFeatures(int subId, String featuresJson) {
+        try {
+            JSONObject changes = new JSONObject(featuresJson);
+            Map<String, Boolean> desired;
+            synchronized (desiredFeatures) {
+                desired = desiredFeatures.get(subId);
+                if (desired == null) {
+                    desired = new HashMap<>();
+                    PersistableBundle current = effectiveConfig(subId);
+                    for (ImsFeatures.Feature f : ImsFeatures.ALL) {
+                        if (f.isOn(current)) desired.put(f.id, true);
+                    }
+                    desiredFeatures.put(subId, desired);
+                }
+                java.util.Iterator<String> keys = changes.keys();
+                while (keys.hasNext()) {
+                    String id = keys.next();
+                    if (ImsFeatures.byId(id) != null) {
+                        desired.put(id, changes.optBoolean(id));
+                    }
+                }
+            }
+            PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+            boolean verified;
+            try {
+                try {
+                    call(carrierConfigLoader(), "overrideConfig", subId, bundle, true);
+                } catch (NoSuchMethodException e) {
+                    call(carrierConfigLoader(), "overrideConfig", subId, bundle);
+                }
+                PersistableBundle current = effectiveConfig(subId);
+                verified = true;
+                for (Map.Entry<String, Boolean> e : desired.entrySet()) {
+                    ImsFeatures.Feature f = ImsFeatures.byId(e.getKey());
+                    if (f != null && f.isOn(current) != e.getValue()) verified = false;
+                }
+            } catch (Throwable direct) {
+                JSONObject r = brokerCall("op", "override", "subId",
+                        String.valueOf(subId), "feature", "batch", "enabled", "true",
+                        "desired", encodeDesired(desired));
+                if (!brokerOk(r)) {
+                    throw new IllegalStateException(r.optString("error", err(direct)));
+                }
+                verified = "true".equals(r.optString("verified"));
+            }
+            return new JSONArray().put(event("imsFeatures", "subId", subId,
+                    "count", changes.length(), "verified", verified)).toString();
+        } catch (Throwable t) {
+            return new JSONArray().put(event("imsFeatures", "subId", subId,
+                    "error", err(t))).toString();
+        }
     }
 
     @Override

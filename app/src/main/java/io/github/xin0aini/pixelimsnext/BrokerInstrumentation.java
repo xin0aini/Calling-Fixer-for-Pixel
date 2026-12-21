@@ -75,7 +75,14 @@ public class BrokerInstrumentation extends Instrumentation {
                     result.putString("verified",
                             String.valueOf(feature.isOn(current) == enabled));
                 } else {
-                    result.putString("verified", "true");
+                    boolean all = true;
+                    PersistableBundle current = carrierConfig(context)
+                            .getConfigForSubId(subId);
+                    for (Map.Entry<String, Boolean> e : desired.entrySet()) {
+                        ImsFeatures.Feature f = ImsFeatures.byId(e.getKey());
+                        if (f != null && f.isOn(current) != e.getValue()) all = false;
+                    }
+                    result.putString("verified", String.valueOf(all));
                 }
                 break;
             }
