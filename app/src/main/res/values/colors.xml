@@ -16,7 +16,7 @@
     <color name="aurora_c">#CDEBD8</color>
     <color name="warn">#8A5A00</color>
     <color name="warn_bg">#FBF0D9</color>
-    <color name="ok_track">#E5483F</color>
+    <color name="ok_track">#D63A30</color>
     <color name="switch_thumb_off">#FFFFFF</color>
     <color name="switch_track_off">#D8C9C2</color>
 </resources>

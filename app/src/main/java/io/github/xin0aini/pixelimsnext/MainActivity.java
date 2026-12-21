@@ -133,6 +133,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (getActionBar() != null) getActionBar().hide();
+        boolean night = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        getWindow().getInsetsController().setSystemBarsAppearance(
+                night ? 0 : android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
         setContentView(buildShell());
         showMessage(getString(R.string.shizuku_connecting));
         Shizuku.addRequestPermissionResultListener(permissionResult);
@@ -467,6 +473,33 @@ public class MainActivity extends Activity {
     }
 
     private int color(int id) {
+        // Monet dynamic color (Android 12+): derive accent/background from the
+        // system palette generated from the user's wallpaper.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            boolean night = (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            if (id == R.color.accent) {
+                return getColor(night ? android.R.color.system_accent1_200
+                        : android.R.color.system_accent1_600);
+            }
+            if (id == R.color.accent_bg) {
+                return getColor(night ? android.R.color.system_accent1_800
+                        : android.R.color.system_accent1_50);
+            }
+            if (id == R.color.bg) {
+                return getColor(night ? android.R.color.system_neutral1_900
+                        : android.R.color.system_neutral1_50);
+            }
+            if (id == R.color.card) {
+                return getColor(night ? android.R.color.system_neutral1_800
+                        : android.R.color.system_neutral1_10);
+            }
+            if (id == R.color.ok_track) {
+                return getColor(night ? android.R.color.system_accent1_300
+                        : android.R.color.system_accent1_500);
+            }
+        }
         return getColor(id);
     }
 
@@ -1619,7 +1652,7 @@ public class MainActivity extends Activity {
             String eff = o.optString("effectiveFeatures", "");
             if (eff.isEmpty()) continue;
             StringBuilder names = new StringBuilder();
-            for (String id : eff.split(",")) {
+            for (String id : eff.split(" · ")) {
                 if (names.length() > 0) names.append(" · ");
                 names.append(featureShortLabel(id.trim()));
             }
