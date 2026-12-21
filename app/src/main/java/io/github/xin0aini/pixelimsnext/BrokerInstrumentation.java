@@ -298,10 +298,29 @@ public class BrokerInstrumentation extends Instrumentation {
         // minutes and wedged the app. Derive present PLMNs from cached cell
         // info instead; the caller then locks an absent local PLMN.
         try {
-            java.util.List<android.telephony.CellInfo> cells =
-                    telephony(context, subId).getAllCellInfo();
+            // The blocked SIM itself may not be camped, so its cell info is
+            // empty; collect present PLMNs from every active subscription
+            // (the data SIM knows the local MCC).
+            java.util.Set<Integer> subs = new java.util.HashSet<>();
+            subs.add(subId);
+            try {
+                android.telephony.SubscriptionManager sm =
+                        (android.telephony.SubscriptionManager) context.getSystemService(
+                                Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+                java.util.List<android.telephony.SubscriptionInfo> active =
+                        sm.getActiveSubscriptionInfoList();
+                if (active != null) {
+                    for (android.telephony.SubscriptionInfo si : active) {
+                        subs.add(si.getSubscriptionId());
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
             java.util.Set<String> seen = new java.util.HashSet<>();
-            if (cells != null) {
+            for (int sub : subs) {
+                java.util.List<android.telephony.CellInfo> cells =
+                        telephony(context, sub).getAllCellInfo();
+                if (cells == null) continue;
                 for (android.telephony.CellInfo cell : cells) {
                     android.telephony.CellIdentity id = cell.getCellIdentity();
                     if (id == null) continue;
@@ -311,8 +330,12 @@ public class BrokerInstrumentation extends Instrumentation {
                     String plmn = mcc + mnc;
                     if (seen.add(plmn)) out.add(new String[]{plmn, "1"});
                 }
+                String serving = telephony(context, sub).getNetworkOperator();
+                if (serving != null && serving.length() >= 5 && seen.add(serving)) {
+                    out.add(new String[]{serving, "1"});
+                }
             }
-            info.append("cellInfo=").append(out.size()).append(' ');
+            info.append("cellInfo=").append(seen.size()).append(' ');
         } catch (Throwable t) {
             info.append("cellInfo:").append(describe(t)).append(' ');
         }
