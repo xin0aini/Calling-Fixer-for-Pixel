@@ -2,9 +2,12 @@ plugins {
     id "com.android.application"
 }
 
-// The release workflow passes the tag as -PappVersionName=X.Y.Z; versionCode is derived from it
-// so every release can upgrade the previous one.
-def appVersionName = (project.findProperty("appVersionName") ?: "1.0.0").toString()
+// Versioning: releases start at 0.1.0 and bump the patch number each time
+// (0.1.1, 0.1.2, ...). The release workflow passes the tag as
+// -PappVersionName=X.Y.Z; versionCode is derived from it (0.1.0 -> 100,
+// 0.1.1 -> 101) so every release can upgrade the previous one. Local builds
+// without the property use the current release version below.
+def appVersionName = (project.findProperty("appVersionName") ?: "0.1.0").toString()
 def appVersionCode = appVersionName.tokenize(".").collect { it as int }.with {
     it[0] * 10000 + it[1] * 100 + it[2]
 }
