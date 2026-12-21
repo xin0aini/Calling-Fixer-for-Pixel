@@ -5,10 +5,13 @@
 
 为 Google Pixel 提供 VoLTE / VoWiFi / VoNR / ViLTE、跨卡备用通话与
 每张 SIM 独立的运营商 IMS 开关——通过 Shizuku 激活，无需 root。
+app 界面支持**简体中文与英语**（可在 app 内切换）；下方截图为英文界面。
 
 <p align="center">
-  <img src="docs/screenshots/home-zh.png" width="320" alt="Pixel IMS Next 主页（中文）">
-  <img src="docs/screenshots/home-en.png" width="320" alt="Pixel IMS Next home screen (English)">
+  <img src="docs/screenshots/home.png" width="220" alt="Pixel IMS Next home">
+  <img src="docs/screenshots/sim1.png" width="220" alt="Pixel IMS Next SIM 1">
+  <img src="docs/screenshots/sim2.png" width="220" alt="Pixel IMS Next SIM 2">
+  <img src="docs/screenshots/theme.png" width="220" alt="Pixel IMS Next themes">
 </p>
 
 [English](README.md)
@@ -38,13 +41,15 @@ VoLTE、VoWiFi、VoNR、ViLTE、UT、Cross-SIM、漫游 WFC、USSD over IMS、
 每张卡自动识别，不硬编码任何网络。
 
 ### 网络修复
-- **修复 TikTok 无网络**：将 app 读取的 SIM 国家码覆盖为台湾（`tw`），
-  仅大陆 SIM 需要；不改变基带 MCC/MNC。
+- **修复 TikTok 无网络**：将 app 读取的 SIM 国家码覆盖为可选国家
+  （默认台湾 `tw`），仅大陆 SIM 需要；不改变基带 MCC/MNC。
 - **网络验证修复**：修复「已连接但网络受限」的联网验证。
 
 ### 界面
-底部选项卡（主页 / SIM 1 / SIM 2 / 日志）、追加不清除的操作日志、
-Shizuku 四状态激活卡、极光玻璃设计（浅色/深色）、中英双语。
+底部选项卡（主页 / SIM 1 / SIM 2 / 日志）、双卡生效功能状态仪表盘、
+追加不清除的操作日志、Shizuku 状态徽章、六套主题（默认粉蓝白瓷，
+另有莫奈取色、珊瑚暖瓷、薄荷青、雾紫、深海蓝；浅色/深色）、
+app 内检查 GitHub Releases 更新，界面支持简体中文与英语。
 
 ## 安装
 
