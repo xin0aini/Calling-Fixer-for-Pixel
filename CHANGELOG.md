@@ -6,6 +6,12 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.1 — 2026-12-21
+
+- New launcher icon: deep-space backdrop with an aurora orbit ring,
+  handset, and orbit node, as an adaptive icon with a monochrome
+  (themed icon) layer. Replaces the stock Android call drawable.
+
 ## 0.1.0 — 2026-12-21
 
 First release of Pixel IMS Next.
