@@ -6,6 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.6 — 2026-12-21
+
+- Base-station block scan fix: the available-networks entry points
+  used before do not exist on current builds. Now reads the SIM
+  forbidden-PLMN list (`getForbiddenPlmns`) first, then falls back
+  to `getCellNetworkScanResults`.
+
 ## 0.1.5 — 2026-12-21
 
 - Enable selected no longer factory-restores first; it only writes

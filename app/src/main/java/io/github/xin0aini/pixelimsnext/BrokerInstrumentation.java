@@ -210,11 +210,30 @@ public class BrokerInstrumentation extends Instrumentation {
         java.util.List<String[]> out = new java.util.ArrayList<>();
         StringBuilder info = new StringBuilder();
         Object scan = null;
+        // SIM forbidden-PLMN list first: no radio scan needed, and it is exactly
+        // the "cannot register" set for this card.
         try {
-            scan = call(telephony(context, subId), "getAvailableNetworks");
-            info.append("tm ");
+            Object forbidden = call(telephony(context, subId), "getForbiddenPlmns");
+            if (forbidden instanceof String[]) {
+                for (String plmn : (String[]) forbidden) {
+                    if (plmn != null && !plmn.isEmpty()) {
+                        out.add(new String[]{plmn, "3"});
+                    }
+                }
+            }
+            info.append("forbiddenPlmns=").append(out.size()).append(' ');
+            if (!out.isEmpty()) {
+                result.putString("scanInfo", info.toString().trim());
+                return out;
+            }
         } catch (Throwable t) {
-            info.append("tm:").append(describe(t)).append(' ');
+            info.append("forbiddenPlmns:").append(describe(t)).append(' ');
+        }
+        try {
+            scan = call(telephony(context, subId), "getCellNetworkScanResults", subId);
+            info.append("tmScan ");
+        } catch (Throwable t) {
+            info.append("tmScan:").append(describe(t)).append(' ');
         }
         if (scan == null) {
             try {
@@ -225,8 +244,7 @@ public class BrokerInstrumentation extends Instrumentation {
                         "com.android.internal.telephony.ITelephony$Stub");
                 Object telephony = stub.getMethod("asInterface", android.os.IBinder.class)
                         .invoke(null, binder);
-                for (String name : new String[]{"getAvailableNetworks",
-                        "getAvailableNetworksForSubscription"}) {
+                for (String name : new String[]{"getCellNetworkScanResults"}) {
                     try {
                         scan = call(telephony, name, subId);
                         info.append(name).append(' ');
