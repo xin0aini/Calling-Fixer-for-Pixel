@@ -183,4 +183,5 @@
     <string name="update_failed">Update check failed. Check your network and try again.</string>
     <string name="badge_ims_on">IMS registered</string>
     <string name="badge_ims_off">IMS not registered</string>
+    <string name="theme">Theme</string>
 </resources>

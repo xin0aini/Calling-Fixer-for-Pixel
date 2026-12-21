@@ -6,6 +6,10 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.28
+
+- 主题选择：副标题下主题胶囊，底部网格面板切换莫奈取色/粉蓝白瓷（默认）/珊瑚暖瓷/薄荷青/雾紫/深海蓝；粉蓝白瓷为超淡粉底、白瓷卡片、选项行加深粉、开关开启淡蓝/关闭瓷白灰，易于区分。
+
 ## 0.1.27
 
 - 莫奈取色：强调色/底色/卡片色取自系统壁纸调色板（Android 12+）；开关轨道加深与行底色区分；状态栏图标按深浅模式可见；生效功能显示短名（VoLTE 等）而非原始 id。
