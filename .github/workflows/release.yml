@@ -11,7 +11,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      APK_NAME: Backup-Calling-Fixer-for-Pixel-${{ github.ref_name }}.apk
+      APK_NAME: Pixel-IMS-Next-${{ github.ref_name }}.apk
     steps:
       - uses: actions/checkout@v7
 
@@ -44,7 +44,7 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$APK_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release upload "$GITHUB_REF_NAME" "$APK_NAME" --clobber || gh release create "$GITHUB_REF_NAME" "$APK_NAME" --title "$GITHUB_REF_NAME" --generate-notes
 
       - name: Remove signing key
         if: always()
