@@ -6,6 +6,14 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.18 — 2026-12-22
+
+- Base-station block now prefers a network that exists locally
+  but is on the SIM forbidden list (present in cell info and
+  forbidden, e.g. China Broadnet): registration is rejected and
+  manual mode persists. Nonexistent-PLMN selection failed and
+  reverted to automatic on device.
+
 ## 0.1.17 — 2026-12-22
 
 - Base-station block now prefers a nonexistent local PLMN
