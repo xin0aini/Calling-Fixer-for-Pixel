@@ -95,7 +95,7 @@ public final class ImsFeatures {
         // apps read from CarrierConfig. Idea from carrier-ims-for-pixel (Apache-2.0);
         // implemented here from scratch. This does not change modem MCC/MNC or location.
         f.add(new Feature("tiktokFix", "sim_country_iso_override_string",
-                Kind.STRING, "us", null));
+                Kind.STRING, "tw", null));
         ALL = Collections.unmodifiableList(f);
     }
 
