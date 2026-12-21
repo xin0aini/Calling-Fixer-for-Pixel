@@ -17,6 +17,9 @@ The app interface supports **English and Simplified Chinese**
 
 [中文说明](README.zh-CN.md)
 
+Keywords: Pixel VoLTE VoWiFi Wi-Fi Calling VoNR ViLTE cross-SIM backup
+calling Shizuku carrier config Pixel 10 Android 18 TikTok fix no root
+
 ## Features
 
 ### Cross-SIM backup calling & Wi-Fi Calling
