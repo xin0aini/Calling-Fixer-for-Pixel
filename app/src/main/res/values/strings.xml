@@ -164,4 +164,8 @@
     <string name="factory_reset">Restore factory settings</string>
     <string name="factory_confirm_title">Restore factory settings?</string>
     <string name="factory_confirm_message">This clears every setting this app changed: IMS feature overrides, backup calling, auto data switch, Wi-Fi Calling, the iwlan VPN exclusion and the network-validation fix, and turns off auto-apply. Carrier and system defaults are untouched.</string>
+    <string name="network_block">Do not connect to base station</string>
+    <string name="network_block_hint">Manually lock onto a network this SIM cannot register on, so it never camps on roaming and calls must use cross-SIM / Wi-Fi Calling; turning off restores automatic network selection</string>
+    <string name="log_network_block_on">%1$s: locked off base stations</string>
+    <string name="log_network_block_off">%1$s: automatic network selection restored</string>
 </resources>

@@ -16,6 +16,12 @@ previous version.
   after reboot (auto-apply covers this when the app opens).
 - Wi-Fi Calling switch read/write uses the same broker when direct
   ImsMmTelManager access throws in the shell process.
+- New per-SIM "Do not connect to base station" switch for the
+  calling SIM: manually locks onto a forbidden PLMN (keeping the
+  PLMN already picked in system settings) so the SIM never camps on
+  a roaming network and calls must use cross-SIM / Wi-Fi Calling;
+  turning it off restores automatic network selection. Included in
+  auto-apply, Enable selected and factory restore.
 - Enable selected / Restore factory settings abort before touching
   calling toggles if the IMS override reset fails, cannot run twice
   at once, and identical log lines are collapsed.

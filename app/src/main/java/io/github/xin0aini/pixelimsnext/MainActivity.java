@@ -282,6 +282,17 @@ public class MainActivity extends Activity {
             String line;
             switch (op) {
                 case "autoDataSwitch":
+                case "networkBlock": {
+                    String sim = simName(e.optInt("subId"));
+                    boolean on = e.optBoolean("enabled");
+                    if (error != null) {
+                        line = getString(R.string.log_setting_failed, sim, error);
+                    } else {
+                        line = getString(on ? R.string.log_network_block_on
+                                : R.string.log_network_block_off, sim);
+                    }
+                    break;
+                }
                 case "crossSim": {
                     String sim = simName(e.optInt("subId"));
                     boolean on = e.optBoolean("enabled");
@@ -990,6 +1001,9 @@ public class MainActivity extends Activity {
                 if (o.has("autoDataSwitch")) {
                     entry.put("autoDataSwitch", o.optBoolean("autoDataSwitch"));
                 }
+                if (o.has("networkBlocked")) {
+                    entry.put("networkBlock", o.optBoolean("networkBlocked"));
+                }
                 if (o.has("wfcEnabled")) entry.put("wfcEnabled", o.optBoolean("wfcEnabled"));
                 if (o.has("wfcRoamingEnabled")) {
                     entry.put("wfcRoamingEnabled", o.optBoolean("wfcRoamingEnabled"));
@@ -1073,6 +1087,7 @@ public class MainActivity extends Activity {
             boolean isData = o.optBoolean("isDefaultData");
             mergeEvents(all, svc.setCrossSim(sub, false));
             if (!isData) {
+                mergeEvents(all, svc.setNetworkBlock(sub, false));
                 mergeEvents(all, svc.setAutoDataSwitch(sub, false));
                 mergeEvents(all, svc.setWfc(sub, false));
                 mergeEvents(all, svc.setWfcRoaming(sub, false));
@@ -1171,6 +1186,12 @@ public class MainActivity extends Activity {
                                             != entry.optBoolean("autoDataSwitch"))) {
                                 mergeEvents(all, svc.setAutoDataSwitch(sub,
                                         entry.optBoolean("autoDataSwitch")));
+                            }
+                            if (entry.has("networkBlock") && cur.has("networkBlocked")
+                                    && (force || cur.optBoolean("networkBlocked")
+                                            != entry.optBoolean("networkBlock"))) {
+                                mergeEvents(all, svc.setNetworkBlock(sub,
+                                        entry.optBoolean("networkBlock")));
                             }
                             if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
                                     && (force || cur.optBoolean("wfcEnabled")
@@ -1299,6 +1320,13 @@ public class MainActivity extends Activity {
             c.addView(switchRow(getString(R.string.auto_switch), getString(R.string.auto_switch_hint),
                     o.optBoolean("autoDataSwitch"), (svc, on) -> svc.setAutoDataSwitch(sub, on),
                     on -> recordSimField(sub, "autoDataSwitch", on)));
+        }
+        if (!isData && o.has("networkBlocked")) {
+            c.addView(switchRow(getString(R.string.network_block),
+                    getString(R.string.network_block_hint),
+                    o.optBoolean("networkBlocked"),
+                    (svc, on) -> svc.setNetworkBlock(sub, on),
+                    on -> recordSimField(sub, "networkBlock", on)));
         }
         c.addView(switchRow(getString(R.string.cross_sim), null,
                 o.optBoolean("crossSim"), (svc, on) -> svc.setCrossSim(sub, on),
