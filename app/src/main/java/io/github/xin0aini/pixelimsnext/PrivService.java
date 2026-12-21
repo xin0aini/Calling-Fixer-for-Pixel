@@ -267,19 +267,6 @@ public class PrivService extends IPrivService.Stub {
             } catch (Throwable ignored) {
             }
 
-            // Prefetch per-SIM broker state in parallel (cached afterwards).
-            {
-                java.util.List<Thread> prefetch = new java.util.ArrayList<>();
-                for (int sub : activeSubs()) {
-                    Thread t = new Thread(() -> {
-                        networkBlockState(sub);
-                        wfcState(sub);
-                    });
-                    t.start();
-                    prefetch.add(t);
-                }
-                for (Thread t : prefetch) t.join(30000);
-            }
             JSONArray subs = new JSONArray();
             for (int sub : activeSubs()) {
                 JSONObject o = new JSONObject();
@@ -388,69 +375,100 @@ public class PrivService extends IPrivService.Stub {
      * shell process throws on current builds (TelephonyServiceManager NPE), so fall
      * back to the instrumentation broker. Cached briefly because status polls often.
      */
+    private static final java.util.Set<Integer> wfcRefreshing =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /**
+     * Cached Wi-Fi Calling state; never blocks status on a broker call. On a
+     * cache miss/stale entry, refreshes in the background and returns the last
+     * known value (or null on first ever read, switches appear next poll).
+     */
     private JSONObject wfcState(int subId) {
         long now = System.currentTimeMillis();
         Long at = wfcCacheAt.get(subId);
-        if (at != null && now - at < 30000 && wfcCache.containsKey(subId)) {
-            return wfcCache.get(subId);
-        }
-        JSONObject state = null;
-        try {
-            Object mm = mmTel(subId);
-            state = new JSONObject();
-            state.put("wfcEnabled", (Boolean) call(mm, "isVoWiFiSettingEnabled"));
-            state.put("wfcRoamingEnabled",
-                    (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
-        } catch (Throwable ignored) {
-            JSONObject r = brokerCall("op", "wfcGet", "subId", String.valueOf(subId));
-            if (brokerOk(r)) {
+        boolean fresh = at != null && now - at < 30000 && wfcCache.containsKey(subId);
+        if (!fresh && wfcRefreshing.add(subId)) {
+            new Thread(() -> {
                 try {
-                    state = new JSONObject();
-                    state.put("wfcEnabled", Boolean.parseBoolean(r.optString("wfcEnabled")));
-                    state.put("wfcRoamingEnabled",
-                            Boolean.parseBoolean(r.optString("wfcRoamingEnabled")));
-                } catch (Exception ignored2) {
-                    state = null;
+                    JSONObject state = null;
+                    try {
+                        Object mm = mmTel(subId);
+                        state = new JSONObject();
+                        state.put("wfcEnabled",
+                                (Boolean) call(mm, "isVoWiFiSettingEnabled"));
+                        state.put("wfcRoamingEnabled",
+                                (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
+                    } catch (Throwable ignored) {
+                        JSONObject r = brokerCall("op", "wfcGet", "subId",
+                                String.valueOf(subId));
+                        if (brokerOk(r)) {
+                            state = new JSONObject();
+                            state.put("wfcEnabled", Boolean.parseBoolean(
+                                    r.optString("wfcEnabled")));
+                            state.put("wfcRoamingEnabled", Boolean.parseBoolean(
+                                    r.optString("wfcRoamingEnabled")));
+                        }
+                    }
+                    wfcCache.put(subId, state);
+                    wfcCacheAt.put(subId, System.currentTimeMillis());
+                } catch (Exception ignored) {
+                } finally {
+                    wfcRefreshing.remove(subId);
                 }
-            }
+            }).start();
         }
-        wfcCache.put(subId, state);
-        wfcCacheAt.put(subId, now);
-        return state;
+        return wfcCache.get(subId);
     }
 
     private static final Map<Integer, JSONObject> netCache = new HashMap<>();
     private static final Map<Integer, Long> netCacheAt = new HashMap<>();
 
     /** Manual-selection (base-station block) state, broker-backed like wfcState. */
+    private static final java.util.Set<Integer> netRefreshing =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
     private JSONObject networkBlockState(int subId) {
         long now = System.currentTimeMillis();
         Long at = netCacheAt.get(subId);
-        if (at != null && now - at < 30000 && netCache.containsKey(subId)) {
-            return netCache.get(subId);
+        boolean fresh = at != null && now - at < 30000 && netCache.containsKey(subId);
+        if (!fresh && netRefreshing.add(subId)) {
+            new Thread(() -> {
+                try {
+                    JSONObject state = null;
+                    JSONObject r = brokerCall("op", "netGet", "subId",
+                            String.valueOf(subId));
+                    if (brokerOk(r)) {
+                        state = new JSONObject();
+                        state.put("networkBlocked", Boolean.parseBoolean(
+                                r.optString("networkBlocked")));
+                        state.put("manualPlmn", r.optString("manualPlmn"));
+                    }
+                    netCache.put(subId, state);
+                    netCacheAt.put(subId, System.currentTimeMillis());
+                } catch (Exception ignored) {
+                } finally {
+                    netRefreshing.remove(subId);
+                }
+            }).start();
         }
-        JSONObject state = null;
-        JSONObject r = brokerCall("op", "netGet", "subId", String.valueOf(subId));
-        if (brokerOk(r)) {
-            try {
-                state = new JSONObject();
-                state.put("networkBlocked",
-                        Boolean.parseBoolean(r.optString("networkBlocked")));
-                state.put("manualPlmn", r.optString("manualPlmn"));
-            } catch (Exception ignored) {
-                state = null;
-            }
-        }
-        netCache.put(subId, state);
-        netCacheAt.put(subId, now);
-        return state;
+        return netCache.get(subId);
     }
 
     @Override
     public String setNetworkBlock(int subId, boolean enabled) {
         JSONObject r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
                 "enabled", String.valueOf(enabled));
-        netCache.remove(subId);
+        if (brokerOk(r)) {
+            try {
+                JSONObject state = new JSONObject();
+                state.put("networkBlocked",
+                        Boolean.parseBoolean(r.optString("networkBlocked")));
+                state.put("manualPlmn", r.optString("manualPlmn"));
+                netCache.put(subId, state);
+                netCacheAt.put(subId, System.currentTimeMillis());
+            } catch (Exception ignored) {
+            }
+        }
         JSONObject e;
         if (brokerOk(r)) {
             e = event("networkBlock", "subId", subId, "enabled", enabled,

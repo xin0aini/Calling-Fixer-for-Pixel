@@ -90,7 +90,11 @@ public class MainActivity extends Activity {
             service = IPrivService.Stub.asInterface(binder);
             updateShizukuCard();
             if (prefs().getBoolean("autoApply", false) && !autoAppliedThisSession
-                    && prefs().contains("lastSettings")) {
+                    && prefs().contains("lastSettings")
+                    && prefs().getInt("lastAutoApplyBoot", -1) != bootCount()) {
+                // Only on the first app open after a reboot: overrides are
+                // session-only and lost on reboot, but within one boot the
+                // settings are already in effect.
                 autoApplyPending = true;
             }
             refresh();
@@ -860,6 +864,7 @@ public class MainActivity extends Activity {
         if (autoApplyPending && !autoAppliedThisSession) {
             autoApplyPending = false;
             autoAppliedThisSession = true;
+            prefs().edit().putInt("lastAutoApplyBoot", bootCount()).apply();
             applyLastSettings();
         }
     }
@@ -1056,13 +1061,27 @@ public class MainActivity extends Activity {
      * first: that closed calling toggles and could fail to reopen them.
      */
     private void enableSelected() {
-        if (lastStatusJson != null) snapshotCurrent(lastStatusJson);
         JSONObject last = loadLastSettings();
+        if (last.length() == 0 && lastStatusJson != null) {
+            snapshotCurrent(lastStatusJson);
+            last = loadLastSettings();
+        }
         if (last.length() == 0) {
             logView.setText(R.string.log_auto_apply_none);
             return;
         }
-        runSettings(last, false, true);
+        // Diff-only: options already in effect are detected from status and
+        // skipped instead of being written again.
+        runSettings(last, false, false);
+    }
+
+    private int bootCount() {
+        try {
+            return android.provider.Settings.Global.getInt(
+                    getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     private void confirmFactoryReset() {

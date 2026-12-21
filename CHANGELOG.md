@@ -6,6 +6,16 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.9 — 2026-12-21
+
+- Auto-apply now runs only on the first app open after a reboot
+  (boot-count gated), not on every app launch.
+- Enable selected / auto-apply detect options already in effect
+  from status and skip rewriting them.
+- Status reads never block on broker calls: Wi-Fi Calling and
+  base-station-block state are cached and refreshed in the
+  background, fixing the stuck "connecting to Shizuku" / home screen.
+
 ## 0.1.8 — 2026-12-21
 
 - Faster settings: IMS features for a SIM are written in one batch

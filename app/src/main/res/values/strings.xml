@@ -144,7 +144,7 @@
     <string name="quick_title">Quick actions</string>
     <string name="tiktok_home_hint">Applies to the data SIM %1$s; overrides the SIM country ISO apps read, without changing modem MCC/MNC</string>
     <string name="auto_apply">Auto-apply</string>
-    <string name="auto_apply_hint">When the app opens, automatically apply all settings from your last changes</string>
+    <string name="auto_apply_hint">On the first app open after a reboot, apply your last settings; options already in effect are skipped</string>
     <string name="auto_apply_now">Apply last settings now</string>
     <string name="log_auto_apply_none">No saved settings yet. Change a switch first, or turn on Auto-apply.</string>
     <string name="log_auto_apply_done">Applied your last saved settings.</string>
