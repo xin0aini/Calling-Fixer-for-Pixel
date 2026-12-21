@@ -286,7 +286,8 @@ public class MainActivity extends Activity {
                     String sim = simName(e.optInt("subId"));
                     boolean on = e.optBoolean("enabled");
                     if (error != null) {
-                        line = getString(R.string.log_setting_failed, sim, error);
+                        line = getString(R.string.log_setting_failed, sim, error)
+                                + (e.has("scanInfo") ? " [" + e.optString("scanInfo") + "]" : "");
                     } else {
                         line = on ? getString(R.string.log_network_block_on, sim,
                                         e.optString("plmn"))
@@ -1038,8 +1039,9 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * "Enable selected": restore every setting this app manages to factory, then re-apply
-     * the currently selected settings from scratch.
+     * "Enable selected": write every currently selected setting as-is (force, so
+     * switches that only read as on actually get written). No factory restore
+     * first: that closed calling toggles and could fail to reopen them.
      */
     private void enableSelected() {
         if (lastStatusJson != null) snapshotCurrent(lastStatusJson);
@@ -1048,7 +1050,7 @@ public class MainActivity extends Activity {
             logView.setText(R.string.log_auto_apply_none);
             return;
         }
-        runSettings(last, true, true);
+        runSettings(last, false, true);
     }
 
     private void confirmFactoryReset() {
