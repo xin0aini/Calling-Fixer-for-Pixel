@@ -6,6 +6,12 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.14 — 2026-12-21
+
+- Activity log moved to its own bottom tab (Home / SIM 1 / SIM 2 /
+  Log); entries append with timestamps and are never cleared by
+  operations. Manual clear button in the log tab.
+
 ## 0.1.13 — 2026-12-21
 
 - Base-station block now executes directly in the Shizuku shell
