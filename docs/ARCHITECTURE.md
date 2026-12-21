@@ -1,7 +1,7 @@
 # Architecture: merged IMS features
 
 Goal: one app with (1) pixel-ims-apn-tuner-style IMS/APN features,
-(2) carrier-ims TikTok + captive-portal fixes, (3) Calling-Fixer's cross-SIM /
+(2) carrier-ims TikTok + captive-portal fixes, (3) the original project's cross-SIM /
 iwlan VPN-exclusion / Wi-Fi Calling region diagnosis — while staying able to
 absorb fast upstream feature updates.
 

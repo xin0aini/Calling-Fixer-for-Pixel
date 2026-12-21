@@ -1,8 +1,12 @@
-# Backup Calling Fixer for Pixel
+# Pixel IMS Next
 
-[![Build](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml/badge.svg)](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml)
+[![Build](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml/badge.svg)](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml)
 
 English | [简体中文](README.zh-CN.md)
+
+**Pixel IMS Next** — VoLTE / VoWiFi / VoNR / Cross-SIM backup calling and carrier IMS feature switches for Google Pixel, via Shizuku, no root. Package: `io.github.xin0aini.pixelimsnext` (renamed from the upstream package; uninstall the old app before installing this one — it cannot upgrade in place).
+
+> Unofficial community project. Not affiliated with or endorsed by Google. "Pixel" is a trademark of Google LLC. See [NOTICE.md](NOTICE.md) for upstream attribution and licenses.
 
 Make your Pixel bring up Wi-Fi Calling on one SIM using the other SIM's mobile data.
 
@@ -64,15 +68,15 @@ If it still fails after that, the remaining causes are on the carrier side and n
 
 ## Download and build
 
-Download the latest APK from [Releases](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/releases/latest). Every release is signed with the same key, so new versions install over old ones.
+Download the latest APK from [Releases](https://github.com/xin0aini/pixel-IMS-next/releases/latest). Every release is signed with the same key, so new versions install over old ones.
 
-Test builds of every push to `main` are under [Actions](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml) → Artifacts (sign-in required). They use a different signature, so uninstall the release version before installing one.
+Test builds of every push to `main` are under [Actions](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml) → Artifacts (sign-in required). They use a different signature, so uninstall the release version before installing one.
 
 Or build it yourself:
 
 ```sh
-git clone https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel.git
-cd Backup-Calling-Fixer-for-Pixel
+git clone https://github.com/xin0aini/pixel-IMS-next.git
+cd pixel-IMS-next
 ./gradlew assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -122,3 +126,12 @@ fix for mainland-China SIMs, and a captive-portal network-validation fix,
 alongside the original cross-SIM / iwlan VPN-exclusion / Wi-Fi Calling
 diagnosis. Architecture and upstream-sync process: `docs/ARCHITECTURE.md`,
 `docs/UPSTREAMS.md`; attribution: `NOTICE.md`.
+
+## Upstream & attribution
+
+- [KangweiZhu/Backup-Calling-Fixer-for-Pixel](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel) (MIT, © Kangwei Zhu) — original cross-SIM / iwlan VPN-exclusion implementation this project is based on; original copyright retained in [LICENSE](LICENSE).
+- [4plashy-disprized/pixel-ims-apn-tuner](https://github.com/4plashy-disprized/pixel-ims-apn-tuner) (MIT) — IMS feature-matrix reference; no source code copied, catalog reimplemented against public Android CarrierConfig keys.
+- [ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel) (Apache License 2.0) — TikTok / captive-portal fix feature reference; no Apache-2.0 code copied, reimplemented from scratch.
+- UI design references: [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) and [apple-design-skill](https://github.com/dickwu/apple-design-skill) (both MIT) — design guidance only, no code included.
+
+Full details in [NOTICE.md](NOTICE.md); upstream sync process in [docs/UPSTREAMS.md](docs/UPSTREAMS.md).
