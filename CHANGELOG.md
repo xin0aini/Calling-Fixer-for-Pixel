@@ -6,6 +6,14 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.15 — 2026-12-21
+
+- Broker instrumentation calls are now serialized: concurrent
+  calls (status refresh + user operation) collided and hung until
+  the 60s timeout, which is why base-station block kept failing.
+- Direct network-block NPE (shell process has no
+  TelephonyServiceRegisterer) falls back to the broker.
+
 ## 0.1.14 — 2026-12-21
 
 - Activity log moved to its own bottom tab (Home / SIM 1 / SIM 2 /

@@ -188,7 +188,18 @@ public class PrivService extends IPrivService.Stub {
      * direct calls from this shell process are rejected. Returns the result bundle as
      * JSON (ok / verified / wfcEnabled / wfcRoamingEnabled / error).
      */
+    private static final Object BROKER_LOCK = new Object();
+
     private static JSONObject brokerCall(String... keyValues) {
+        // Only one instrumentation of this app can run at a time; concurrent
+        // broker calls (status refresh + user operation) collide and hang
+        // until timeout. Serialize them.
+        synchronized (BROKER_LOCK) {
+            return brokerCallLocked(keyValues);
+        }
+    }
+
+    private static JSONObject brokerCallLocked(String... keyValues) {
         StringBuilder cmd = new StringBuilder("am instrument -w --no-restart");
         for (int i = 0; i + 1 < keyValues.length; i += 2) {
             String value = keyValues[i + 1];
@@ -596,7 +607,9 @@ public class PrivService extends IPrivService.Stub {
         JSONObject r;
         try {
             r = directNetworkBlock(subId, enabled);
-        } catch (SecurityException se) {
+        } catch (SecurityException | NullPointerException directFailure) {
+            // Shell process lacks TelephonyServiceRegisterer (NPE) or the
+            // permission; the app-process broker has both.
             r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
                     "enabled", String.valueOf(enabled));
         } catch (Throwable t) {
