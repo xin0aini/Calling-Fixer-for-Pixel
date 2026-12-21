@@ -160,4 +160,8 @@
     <string name="feat_nrSignalBars_hint">Show 5G NR signal bars in the status bar</string>
     <string name="feat_ltePlus_hint">Show the LTE+ icon on 4G in the status bar</string>
     <string name="feat_apnEdit_hint">Allow adding and editing APN access points manually</string>
+    <string name="enable_selected">Enable selected</string>
+    <string name="factory_reset">Restore factory settings</string>
+    <string name="factory_confirm_title">Restore factory settings?</string>
+    <string name="factory_confirm_message">This clears every setting this app changed: IMS feature overrides, backup calling, auto data switch, Wi-Fi Calling, the iwlan VPN exclusion and the network-validation fix, and turns off auto-apply. Carrier and system defaults are untouched.</string>
 </resources>

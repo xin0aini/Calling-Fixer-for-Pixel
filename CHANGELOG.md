@@ -8,13 +8,18 @@ previous version.
 
 ## 0.1.2 — 2026-12-21
 
-- Bottom tab bar: Home / SIM 1 / SIM 2. Home holds one-tap fix,
-  re-register, TikTok network fix (data SIM), iwlan VPN exclusion,
-  network-validation fix, and the VPN card; each SIM tab holds that
-  SIM's calling and IMS switches.
+- Bottom tab bar: Home / SIM 1 / SIM 2. Home holds Enable selected,
+  Restore factory settings, TikTok network fix (data SIM), iwlan VPN
+  exclusion, network-validation fix, and the VPN card; each SIM tab
+  holds that SIM's calling and IMS switches. The old one-tap fix and
+  re-register buttons are gone.
 - Auto-apply: optionally re-apply the last modified settings when the
   app opens, plus an "apply last settings now" button. Every switch
   change is recorded as the last-settings snapshot.
+- Enable selected restores every managed setting to factory and then
+  re-applies the currently selected settings; Restore factory
+  settings clears them all (with confirmation) and turns auto-apply
+  off.
 - Plain-language explanations under every English-named IMS feature
   (e.g. USSD over IMS), and the active-features line is now green.
 - Removed the raw red error row shown when a SIM's Wi-Fi Calling

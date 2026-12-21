@@ -2,6 +2,7 @@ package io.github.xin0aini.pixelimsnext;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.LocaleManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -832,8 +833,8 @@ public class MainActivity extends Activity {
      */
     private View buildQuickCard(JSONObject s, JSONArray subs) {
         LinearLayout c = card(getString(R.string.quick_title));
-        c.addView(button(getString(R.string.fix_all), true, () -> run(svc -> svc.fixAll())));
-        c.addView(button(getString(R.string.kick), false, () -> run(IPrivService::kickIwlan)));
+        c.addView(button(getString(R.string.enable_selected), true, this::enableSelected));
+        c.addView(button(getString(R.string.factory_reset), false, this::confirmFactoryReset));
         c.addView(divider());
 
         JSONObject dataSim = null;
@@ -1001,14 +1002,72 @@ public class MainActivity extends Activity {
 
     /** Replays the last modified settings, skipping values that are already in effect. */
     private void applyLastSettings() {
-        IPrivService svc = service;
-        if (svc == null) {
-            connectShizuku();
-            return;
-        }
         JSONObject last = loadLastSettings();
         if (last.length() == 0) {
             logView.setText(R.string.log_auto_apply_none);
+            return;
+        }
+        runSettings(last, false, false);
+    }
+
+    /**
+     * "Enable selected": restore every setting this app manages to factory, then re-apply
+     * the currently selected settings from scratch.
+     */
+    private void enableSelected() {
+        if (lastStatusJson != null) snapshotCurrent(lastStatusJson);
+        JSONObject last = loadLastSettings();
+        if (last.length() == 0) {
+            logView.setText(R.string.log_auto_apply_none);
+            return;
+        }
+        runSettings(last, true, true);
+    }
+
+    private void confirmFactoryReset() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.factory_confirm_title)
+                .setMessage(R.string.factory_confirm_message)
+                .setPositiveButton(R.string.factory_reset, (d, w) -> {
+                    prefs().edit().remove("lastSettings")
+                            .putBoolean("autoApply", false).apply();
+                    runSettings(null, true, true);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Factory-restore events for every setting this app manages. */
+    private JSONArray factoryEvents(IPrivService svc, JSONObject status) throws Exception {
+        JSONArray all = new JSONArray();
+        JSONArray subs = status == null ? null : status.optJSONArray("subs");
+        for (int i = 0; subs != null && i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o == null) continue;
+            int sub = o.optInt("subId");
+            boolean isData = o.optBoolean("isDefaultData");
+            mergeEvents(all, svc.resetImsFeatures(sub));
+            mergeEvents(all, svc.setCrossSim(sub, false));
+            if (!isData) {
+                mergeEvents(all, svc.setAutoDataSwitch(sub, false));
+                mergeEvents(all, svc.setWfc(sub, false));
+                mergeEvents(all, svc.setWfcRoaming(sub, false));
+            }
+        }
+        mergeEvents(all, svc.setCaptivePortalFix(false));
+        mergeEvents(all, svc.setIwlanExcluded(false));
+        return all;
+    }
+
+    /**
+     * Optionally factory-restores first, then replays a settings snapshot. With force,
+     * every saved value is written even if it looks already in effect (needed right after
+     * a factory restore, when the cached status no longer matches reality).
+     */
+    private void runSettings(JSONObject last, boolean factoryFirst, boolean force) {
+        IPrivService svc = service;
+        if (svc == null) {
+            connectShizuku();
             return;
         }
         JSONObject status = lastStatusJson;
@@ -1017,81 +1076,95 @@ public class MainActivity extends Activity {
             JSONArray all = new JSONArray();
             String failure = null;
             try {
-                JSONArray curSubs = status == null ? null : status.optJSONArray("subs");
-                JSONObject savedSubs = last.optJSONObject("subs");
-                if (savedSubs != null) {
-                    java.util.Iterator<String> keys = savedSubs.keys();
-                    while (keys.hasNext()) {
-                        String savedId = keys.next();
-                        JSONObject entry = savedSubs.optJSONObject(savedId);
-                        if (entry == null) continue;
-                        JSONObject cur = null;
-                        for (int i = 0; curSubs != null && i < curSubs.length(); i++) {
-                            JSONObject o = curSubs.optJSONObject(i);
-                            if (o != null && String.valueOf(o.optInt("subId")).equals(savedId)) {
-                                cur = o;
-                            }
-                        }
-                        if (cur == null) {
-                            String slot = entry.optString("slot", "");
+                if (factoryFirst) {
+                    JSONArray factory = factoryEvents(svc, status);
+                    for (int i = 0; i < factory.length(); i++) {
+                        all.put(factory.optJSONObject(i));
+                    }
+                }
+                if (last != null) {
+                    JSONArray curSubs = status == null ? null : status.optJSONArray("subs");
+                    JSONObject savedSubs = last.optJSONObject("subs");
+                    if (savedSubs != null) {
+                        java.util.Iterator<String> keys = savedSubs.keys();
+                        while (keys.hasNext()) {
+                            String savedId = keys.next();
+                            JSONObject entry = savedSubs.optJSONObject(savedId);
+                            if (entry == null) continue;
+                            JSONObject cur = null;
                             for (int i = 0; curSubs != null && i < curSubs.length(); i++) {
                                 JSONObject o = curSubs.optJSONObject(i);
-                                if (o != null && !slot.isEmpty()
-                                        && slot.equals(o.optString("slot", ""))) {
+                                if (o != null
+                                        && String.valueOf(o.optInt("subId")).equals(savedId)) {
                                     cur = o;
                                 }
                             }
-                        }
-                        if (cur == null) continue;
-                        int sub = cur.optInt("subId");
-                        JSONObject feats = entry.optJSONObject("features");
-                        JSONObject curFeats = cur.optJSONObject("features");
-                        if (feats != null) {
-                            java.util.Iterator<String> fkeys = feats.keys();
-                            while (fkeys.hasNext()) {
-                                String id = fkeys.next();
-                                boolean on = feats.optBoolean(id);
-                                if (curFeats == null || !curFeats.has(id)
-                                        || curFeats.optBoolean(id) != on) {
-                                    mergeEvents(all, svc.setImsFeature(sub, id, on));
+                            if (cur == null) {
+                                String slot = entry.optString("slot", "");
+                                for (int i = 0; curSubs != null && i < curSubs.length(); i++) {
+                                    JSONObject o = curSubs.optJSONObject(i);
+                                    if (o != null && !slot.isEmpty()
+                                            && slot.equals(o.optString("slot", ""))) {
+                                        cur = o;
+                                    }
                                 }
                             }
-                        }
-                        if (entry.has("crossSim")
-                                && cur.optBoolean("crossSim") != entry.optBoolean("crossSim")) {
-                            mergeEvents(all, svc.setCrossSim(sub, entry.optBoolean("crossSim")));
-                        }
-                        if (entry.has("autoDataSwitch") && cur.has("autoDataSwitch")
-                                && cur.optBoolean("autoDataSwitch")
-                                        != entry.optBoolean("autoDataSwitch")) {
-                            mergeEvents(all, svc.setAutoDataSwitch(sub,
-                                    entry.optBoolean("autoDataSwitch")));
-                        }
-                        if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
-                                && cur.optBoolean("wfcEnabled") != entry.optBoolean("wfcEnabled")) {
-                            mergeEvents(all, svc.setWfc(sub, entry.optBoolean("wfcEnabled")));
-                        }
-                        if (entry.has("wfcRoamingEnabled") && cur.has("wfcRoamingEnabled")
-                                && cur.optBoolean("wfcRoamingEnabled")
-                                        != entry.optBoolean("wfcRoamingEnabled")) {
-                            mergeEvents(all, svc.setWfcRoaming(sub,
-                                    entry.optBoolean("wfcRoamingEnabled")));
+                            if (cur == null) continue;
+                            int sub = cur.optInt("subId");
+                            JSONObject feats = entry.optJSONObject("features");
+                            JSONObject curFeats = cur.optJSONObject("features");
+                            if (feats != null) {
+                                java.util.Iterator<String> fkeys = feats.keys();
+                                while (fkeys.hasNext()) {
+                                    String id = fkeys.next();
+                                    boolean on = feats.optBoolean(id);
+                                    if (force || curFeats == null || !curFeats.has(id)
+                                            || curFeats.optBoolean(id) != on) {
+                                        mergeEvents(all, svc.setImsFeature(sub, id, on));
+                                    }
+                                }
+                            }
+                            if (entry.has("crossSim") && (force
+                                    || cur.optBoolean("crossSim")
+                                            != entry.optBoolean("crossSim"))) {
+                                mergeEvents(all, svc.setCrossSim(sub,
+                                        entry.optBoolean("crossSim")));
+                            }
+                            if (entry.has("autoDataSwitch") && cur.has("autoDataSwitch")
+                                    && (force || cur.optBoolean("autoDataSwitch")
+                                            != entry.optBoolean("autoDataSwitch"))) {
+                                mergeEvents(all, svc.setAutoDataSwitch(sub,
+                                        entry.optBoolean("autoDataSwitch")));
+                            }
+                            if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
+                                    && (force || cur.optBoolean("wfcEnabled")
+                                            != entry.optBoolean("wfcEnabled"))) {
+                                mergeEvents(all, svc.setWfc(sub,
+                                        entry.optBoolean("wfcEnabled")));
+                            }
+                            if (entry.has("wfcRoamingEnabled")
+                                    && cur.has("wfcRoamingEnabled")
+                                    && (force || cur.optBoolean("wfcRoamingEnabled")
+                                            != entry.optBoolean("wfcRoamingEnabled"))) {
+                                mergeEvents(all, svc.setWfcRoaming(sub,
+                                        entry.optBoolean("wfcRoamingEnabled")));
+                            }
                         }
                     }
-                }
-                JSONObject global = last.optJSONObject("global");
-                if (global != null) {
-                    if (global.has("captivePortalFix") && status != null
-                            && status.optBoolean("captivePortalFix")
-                                    != global.optBoolean("captivePortalFix")) {
-                        mergeEvents(all, svc.setCaptivePortalFix(
-                                global.optBoolean("captivePortalFix")));
-                    }
-                    if (global.has("iwlanExcluded") && status != null
-                            && status.optBoolean("vpnByGoogleExcludesIwlan")
-                                    != global.optBoolean("iwlanExcluded")) {
-                        mergeEvents(all, svc.setIwlanExcluded(
-                                global.optBoolean("iwlanExcluded")));
+                    JSONObject global = last.optJSONObject("global");
+                    if (global != null) {
+                        if (global.has("captivePortalFix") && (force || (status != null
+                                && status.optBoolean("captivePortalFix")
+                                        != global.optBoolean("captivePortalFix")))) {
+                            mergeEvents(all, svc.setCaptivePortalFix(
+                                    global.optBoolean("captivePortalFix")));
+                        }
+                        if (global.has("iwlanExcluded") && (force || (status != null
+                                && status.optBoolean("vpnByGoogleExcludesIwlan")
+                                        != global.optBoolean("iwlanExcluded")))) {
+                            mergeEvents(all, svc.setIwlanExcluded(
+                                    global.optBoolean("iwlanExcluded")));
+                        }
                     }
                 }
             } catch (Exception e) {

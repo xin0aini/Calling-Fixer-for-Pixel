@@ -157,4 +157,8 @@
     <string name="feat_nrSignalBars_hint">状态栏显示 5G NR 信号格</string>
     <string name="feat_ltePlus_hint">4G 时状态栏显示 LTE+ 图标</string>
     <string name="feat_apnEdit_hint">允许手动新增和修改 APN 接入点</string>
+    <string name="enable_selected">启用已选</string>
+    <string name="factory_reset">恢复原厂设置</string>
+    <string name="factory_confirm_title">恢复原厂设置？</string>
+    <string name="factory_confirm_message">将清除本 app 修改的所有设置：IMS 功能覆盖、备用通话、自动切换移动数据、Wi-Fi 通话、iwlan VPN 排除和网络验证修复，并关闭自动启用。运营商与系统默认设置不受影响。</string>
 </resources>
