@@ -107,6 +107,7 @@ public class BrokerInstrumentation extends Instrumentation {
      * The winner is saved per SIM (keyed by ICCID), so a different SIM
      * rescans. Runs on the broker worker thread; may take minutes.
      */
+    @android.annotation.SuppressLint("MissingPermission")
     private String lockRejectedNetwork(Context context, int subId,
             android.telephony.TelephonyManager tm, Bundle result) throws Exception {
         String simKey = simKey(context, subId);
@@ -211,6 +212,7 @@ public class BrokerInstrumentation extends Instrumentation {
 
 
     /** One-shot network scan; returns PLMNs seen. Blocks up to ~2 minutes. */
+    @android.annotation.SuppressLint("MissingPermission")
     private java.util.Set<String> networkScan(
             android.telephony.TelephonyManager tm) throws Exception {
         java.util.Set<String> plmns =

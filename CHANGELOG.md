@@ -6,6 +6,12 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.24 — 2026-12-22
+
+- Fix release build: suppress MissingPermission lint on network
+  scan / forbidden-PLMN calls (permission comes from adopted
+  shell identity at runtime). Includes 0.1.23 overlap lock.
+
 ## 0.1.23 — 2026-12-22
 
 - Base-station block: intersect scanned local networks with the
