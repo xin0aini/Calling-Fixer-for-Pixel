@@ -6,6 +6,10 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.27
+
+- 莫奈取色：强调色/底色/卡片色取自系统壁纸调色板（Android 12+）；开关轨道加深与行底色区分；状态栏图标按深浅模式可见；生效功能显示短名（VoLTE 等）而非原始 id。
+
 ## 0.1.26
 
 - 界面细化：高 DPI 屏幕加大边距防过宽；Shizuku 状态缩为标题旁小徽章（仅主页，点按激活）；启用已选/恢复原厂并排；主页横幅显示双卡全部生效功能；开关行改为浅色圆角矩形底；选项卡切换平移过渡动画。
