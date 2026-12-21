@@ -1,4 +1,4 @@
-package io.github.kangweizhu.backupcallingfixer;
+package io.github.xin0aini.pixelimsnext;
 
 // Runs inside a Shizuku user service process as the shell uid.
 interface IPrivService {

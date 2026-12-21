@@ -14,11 +14,11 @@ def appVersionCode = appVersionName.tokenize(".").collect { it as int }.with {
 def releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")
 
 android {
-    namespace "io.github.kangweizhu.backupcallingfixer"
+    namespace "io.github.xin0aini.pixelimsnext"
     compileSdk 36
 
     defaultConfig {
-        applicationId "io.github.kangweizhu.backupcallingfixer"
+        applicationId "io.github.xin0aini.pixelimsnext"
         minSdk 30
         targetSdk 36
         versionCode appVersionCode

@@ -1,4 +1,4 @@
-package io.github.kangweizhu.backupcallingfixer;
+package io.github.xin0aini.pixelimsnext;
 
 import android.annotation.TargetApi;
 import android.app.Activity;

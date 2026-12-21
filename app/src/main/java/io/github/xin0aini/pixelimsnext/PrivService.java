@@ -1,4 +1,4 @@
-package io.github.kangweizhu.backupcallingfixer;
+package io.github.xin0aini.pixelimsnext;
 
 import android.content.Context;
 import android.os.IBinder;

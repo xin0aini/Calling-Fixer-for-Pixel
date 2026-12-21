@@ -1,8 +1,12 @@
-# Backup Calling Fixer for Pixel
+# Pixel IMS Next
 
-[![Build](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml/badge.svg)](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml)
+[![Build](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml/badge.svg)](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml)
 
 [English](README.md) | 简体中文
+
+**Pixel IMS Next** —— 为 Google Pixel 提供 VoLTE / VoWiFi / VoNR / 跨卡备用通话与运营商 IMS 功能开关，通过 Shizuku 激活，无需 root。包名：`io.github.xin0aini.pixelimsnext`（由上游包名改名而来，无法覆盖安装旧版，安装前请先卸载旧 app）。
+
+> 非官方社区项目，与 Google 无关，未获 Google 背书。“Pixel”是 Google LLC 的商标。上游署名与许可证见 [NOTICE.md](NOTICE.md)。
 
 让你的 Pixel 用一张卡的流量，给另一张卡拉起 Wi-Fi 通话。
 
@@ -64,15 +68,15 @@
 
 ## 下载与编译
 
-在 [Releases](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/releases/latest) 下载最新的 APK。每个版本都用同一个密钥签名，新版本可以直接覆盖安装。
+在 [Releases](https://github.com/xin0aini/pixel-IMS-next/releases/latest) 下载最新的 APK。每个版本都用同一个密钥签名，新版本可以直接覆盖安装。
 
-每次推送到 `main` 的测试版在 [Actions](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel/actions/workflows/build.yml) 的 Artifacts 里（需要登录 GitHub）。测试版签名不同，装之前要先卸载正式版。
+每次推送到 `main` 的测试版在 [Actions](https://github.com/xin0aini/pixel-IMS-next/actions/workflows/build.yml) 的 Artifacts 里（需要登录 GitHub）。测试版签名不同，装之前要先卸载正式版。
 
 也可以自己编译：
 
 ```sh
-git clone https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel.git
-cd Backup-Calling-Fixer-for-Pixel
+git clone https://github.com/xin0aini/pixel-IMS-next.git
+cd pixel-IMS-next
 ./gradlew assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -121,3 +125,12 @@ over IMS、5G NSA/SA、信号格、LTE+ 图标、APN 编辑）、大陆 SIM 的 
 无网络修复、网络验证修复，以及原有的跨卡 / iwlan VPN 排除 / Wi-Fi 通话
 地区诊断。架构与上游同步流程见 `docs/ARCHITECTURE.md`、`docs/UPSTREAMS.md`，
 来源声明见 `NOTICE.md`。
+
+## 上游与署名
+
+- [KangweiZhu/Backup-Calling-Fixer-for-Pixel](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel)（MIT，© Kangwei Zhu）——本项目所基于的跨卡 / iwlan VPN 排除原始实现；原版权声明保留在 [LICENSE](LICENSE)。
+- [4plashy-disprized/pixel-ims-apn-tuner](https://github.com/4plashy-disprized/pixel-ims-apn-tuner)（MIT）——IMS 功能矩阵参考；未复制源码，功能目录基于公开 Android CarrierConfig 键重新实现。
+- [ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel)（Apache License 2.0）——TikTok / 网络验证修复功能参考；未复制 Apache-2.0 代码，全部重新实现。
+- UI 设计参考：[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 与 [apple-design-skill](https://github.com/dickwu/apple-design-skill)（均 MIT）——仅设计指导，未包含其代码。
+
+详情见 [NOTICE.md](NOTICE.md)；上游同步流程见 [docs/UPSTREAMS.md](docs/UPSTREAMS.md)。

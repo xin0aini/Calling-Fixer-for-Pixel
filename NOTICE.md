@@ -1,16 +1,37 @@
 # Notices
 
-This project is MIT-licensed (see LICENSE). Feature ideas were merged from:
+**Pixel IMS Next** (`io.github.xin0aini.pixelimsnext`) is an unofficial
+community project. It is not affiliated with or endorsed by Google.
+"Pixel" is a trademark of Google LLC.
 
-- **pixel-ims-apn-tuner** by 4plashy-disprized (MIT) — IMS/APN feature matrix
-  (VoLTE/VoWiFi/VoNR/ViLTE/UT/USSD/5G). No source code was copied; the feature
-  catalog in `ImsFeatures.java` is original code against public Android
-  CarrierConfig keys. Its 1,822-profile carrier APN database is **not** included;
+This project is MIT-licensed (see LICENSE; the original copyright notice
+of Kangwei Zhu is retained). It is based on, and merges feature ideas from,
+the following upstream projects:
+
+- **Backup-Calling-Fixer-for-Pixel** by Kangwei Zhu (MIT) —
+  https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel
+  Original cross-SIM / iwlan VPN-exclusion implementation this project is
+  based on. The application package was renamed from the upstream
+  `io.github.kangweizhu.backupcallingfixer` to
+  `io.github.xin0aini.pixelimsnext`; the two cannot upgrade in place.
+- **pixel-ims-apn-tuner** by 4plashy-disprized (MIT) —
+  https://github.com/4plashy-disprized/pixel-ims-apn-tuner
+  IMS/APN feature matrix (VoLTE/VoWiFi/VoNR/ViLTE/UT/USSD/5G) used as a
+  feature reference. No source code was copied; the feature catalog in
+  `ImsFeatures.java` is original code against public Android CarrierConfig
+  keys. Its 1,822-profile carrier APN database is **not** included;
   see `docs/UPSTREAMS.md` for the sync plan.
-- **carrier-ims-for-pixel** by ryfineZ (Apache License 2.0) — TikTok network-fix
-  and captive-portal-fix feature ideas. No Apache-2.0 source code was copied;
-  both are reimplemented from scratch in this repository. If Apache-2.0 code is
-  ever vendored in the future, its license text and copyright notices must be
-  retained in the vendored directory per Apache-2.0 section 4.
-- **Backup-Calling-Fixer-for-Pixel** by Kangwei Zhu (MIT) — original cross-SIM /
-  iwlan VPN-exclusion implementation this fork is based on.
+- **carrier-ims-for-pixel** by ryfineZ (Apache License 2.0) —
+  https://github.com/ryfineZ/carrier-ims-for-pixel
+  TikTok network-fix and captive-portal-fix feature ideas. No Apache-2.0
+  source code was copied; both are reimplemented from scratch in this
+  repository. If Apache-2.0 code is ever vendored in the future, its
+  license text and copyright notices must be retained in the vendored
+  directory per Apache-2.0 section 4.
+- **UI design references** (design guidance only, no code included):
+  ui-ux-pro-max-skill (MIT) —
+  https://github.com/nextlevelbuilder/ui-ux-pro-max-skill and
+  apple-design-skill (MIT) — https://github.com/dickwu/apple-design-skill
+
+Shizuku (https://shizuku.rikka.app/) is used at runtime for privilege
+activation and is not bundled with this project.

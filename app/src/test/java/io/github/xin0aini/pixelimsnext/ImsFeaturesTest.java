@@ -1,4 +1,4 @@
-package io.github.kangweizhu.backupcallingfixer;
+package io.github.xin0aini.pixelimsnext;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
