@@ -113,3 +113,12 @@ Not affiliated with or endorsed by Google. Pixel is a trademark of Google LLC. T
 <img src="docs/backup-calling-fullscreen.png" width="320" alt="Control center: Wi-Fi not connected, SIM2 showing Backup Calling">
 
 Wi-Fi isn't connected ("Networks available"), and the status bar shows SIM2's *Backup Calling* (scrolling text) running over SIM1's 5G.
+
+## Merged IMS features
+
+Per-SIM CarrierConfig feature switches (VoLTE, VoWiFi, VoNR, ViLTE, UT, USSD
+over IMS, 5G NSA/SA, signal bars, LTE+ icon, APN editing), a TikTok network
+fix for mainland-China SIMs, and a captive-portal network-validation fix,
+alongside the original cross-SIM / iwlan VPN-exclusion / Wi-Fi Calling
+diagnosis. Architecture and upstream-sync process: `docs/ARCHITECTURE.md`,
+`docs/UPSTREAMS.md`; attribution: `NOTICE.md`.
