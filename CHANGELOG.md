@@ -6,6 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.23 — 2026-12-22
+
+- Base-station block: intersect scanned local networks with the
+  SIM forbidden list (FPLMN); on overlap, lock that local network
+  directly (with verification). Trial of other networks only
+  happens when there is no overlap.
+
 ## 0.1.22 — 2026-12-22
 
 - Network scan now uses requestNetworkScan (Settings-style);
