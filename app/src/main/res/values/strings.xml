@@ -172,4 +172,13 @@
     <string name="log_network_block_on">%1$s: locked off base stations (PLMN %2$s)</string>
     <string name="log_network_block_off">%1$s: automatic network selection restored</string>
     <string name="log_ims_features">%1$s: IMS features applied (%2$d)</string>
+    <string name="tiktok_country">TikTok override country</string>
+    <string name="auto_update">Automatic update check</string>
+    <string name="auto_update_hint">Current version %1$s; check GitHub Releases on launch</string>
+    <string name="check_update">Check for updates now</string>
+    <string name="update_available">Update available: %1$s</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_latest">You are on the latest version (%1$s).</string>
+    <string name="update_failed">Update check failed. Check your network and try again.</string>
 </resources>

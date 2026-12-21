@@ -1,23 +1,22 @@
 <resources>
-    <!-- Aurora glass: pale icy background, white translucent-feeling cards, aurora accents.
-         Text colors keep >=4.5:1 on card/bg (checked: text 15.9:1, subtext 6.0:1). -->
-    <color name="bg">#EEF3F8</color>
-    <color name="card">#FFFFFF</color>
-    <color name="text">#14181F</color>
-    <color name="subtext">#4B5563</color>
-    <color name="divider">#DCE6EF</color>
-    <color name="ok">#137333</color>
-    <color name="ok_bg">#E2F2E7</color>
-    <color name="bad">#B3261E</color>
-    <color name="bad_bg">#FBE9E7</color>
-    <color name="accent">#0B57D0</color>
-    <color name="accent_bg">#E3EDFB</color>
-    <color name="aurora_a">#7DD3FC</color>
-    <color name="aurora_b">#A5B4FC</color>
-    <color name="aurora_c">#6EE7B7</color>
+    <!-- Warm porcelain dashboard: ivory bg, soft white cards, coral accent. -->
+    <color name="bg">#F7F1EE</color>
+    <color name="card">#FFFDFB</color>
+    <color name="text">#2B211D</color>
+    <color name="subtext">#7A6A63</color>
+    <color name="divider">#EFE3DC</color>
+    <color name="ok">#1E7B4F</color>
+    <color name="ok_bg">#E3F2E8</color>
+    <color name="bad">#C0392B</color>
+    <color name="bad_bg">#FBE9E4</color>
+    <color name="accent">#E5483F</color>
+    <color name="accent_bg">#FBE7E2</color>
+    <color name="aurora_a">#FFD9C9</color>
+    <color name="aurora_b">#FBC9C2</color>
+    <color name="aurora_c">#CDEBD8</color>
     <color name="warn">#8A5A00</color>
     <color name="warn_bg">#FBF0D9</color>
-    <color name="ok_track">#5FA877</color>
+    <color name="ok_track">#E5483F</color>
     <color name="switch_thumb_off">#FFFFFF</color>
-    <color name="switch_track_off">#9AA7B4</color>
+    <color name="switch_track_off">#D8C9C2</color>
 </resources>

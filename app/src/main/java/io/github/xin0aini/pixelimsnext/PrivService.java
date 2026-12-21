@@ -41,6 +41,7 @@ public class PrivService extends IPrivService.Stub {
      * previous override bundle, so every toggle reapplies the complete desired state.
      */
     private static final Map<Integer, Map<String, Boolean>> desiredFeatures = new HashMap<>();
+    private static volatile String tiktokCountry = "tw";
 
     public PrivService() {
     }
@@ -243,6 +244,7 @@ public class PrivService extends IPrivService.Stub {
         for (Map.Entry<String, Boolean> e : desired.entrySet()) {
             obj.put(e.getKey(), e.getValue());
         }
+        obj.put("_tiktokCountry", tiktokCountry);
         return Base64.encodeToString(obj.toString().getBytes(StandardCharsets.UTF_8),
                 Base64.URL_SAFE | Base64.NO_WRAP);
     }
@@ -938,6 +940,11 @@ public class PrivService extends IPrivService.Stub {
     }
 
     private JSONObject imsFeatureEvent(int subId, String featureId, boolean enabled) {
+        // "tiktokFix:us" selects the override country ISO.
+        if (featureId.startsWith("tiktokFix:")) {
+            tiktokCountry = featureId.substring("tiktokFix:".length());
+            featureId = "tiktokFix";
+        }
         try {
             ImsFeatures.Feature feature = ImsFeatures.byId(featureId);
             if (feature == null) throw new IllegalArgumentException("unknown feature " + featureId);
@@ -951,7 +958,7 @@ public class PrivService extends IPrivService.Stub {
                 desiredFeatures.put(subId, desired);
             }
             desired.put(featureId, enabled);
-            PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+            PersistableBundle bundle = ImsFeatures.bundleFor(desired, tiktokCountry);
             boolean verified;
             try {
                 try {
@@ -1003,6 +1010,9 @@ public class PrivService extends IPrivService.Stub {
                     }
                     desiredFeatures.put(subId, desired);
                 }
+                if (changes.has("_tiktokCountry")) {
+                    tiktokCountry = changes.optString("_tiktokCountry", "tw");
+                }
                 java.util.Iterator<String> keys = changes.keys();
                 while (keys.hasNext()) {
                     String id = keys.next();
@@ -1011,7 +1021,7 @@ public class PrivService extends IPrivService.Stub {
                     }
                 }
             }
-            PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+            PersistableBundle bundle = ImsFeatures.bundleFor(desired, tiktokCountry);
             boolean verified;
             try {
                 try {

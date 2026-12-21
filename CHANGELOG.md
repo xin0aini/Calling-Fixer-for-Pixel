@@ -6,6 +6,12 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.25
+
+- 界面重新设计：暖瓷白仪表盘风格（大圆角卡片、珊瑚红强调、胶囊选项卡），与上游界面区分。
+- TikTok 覆盖国家码可选（台/美/日/韩/港/新/英/德/法/澳/加/印），默认台湾，选择后立即重新应用。
+- 自动更新：启动时检查 GitHub Releases，有新版弹窗下载；可关闭或手动检查。
+
 ## 0.1.24 — 2026-12-22
 
 - Fix release build: suppress MissingPermission lint on network
