@@ -472,35 +472,150 @@ public class MainActivity extends Activity {
                 getResources().getDisplayMetrics()));
     }
 
+    // Theme palettes: {bg, card, accent, accentBg(row), switchTrackOn, switchTrackOff}
+    private static final String[][] THEMES = {
+            {"monet", "莫奈取色", "Monet"},
+            {"pinkblue", "粉蓝白瓷", "Pink & Blue Porcelain"},
+            {"coral", "珊瑚暖瓷", "Coral Porcelain"},
+            {"mint", "薄荷青", "Mint"},
+            {"lavender", "雾紫", "Lavender"},
+            {"ocean", "深海蓝", "Ocean Blue"},
+    };
+    private static final int[][][] PALETTES = {
+            null, // monet: dynamic
+            {{0xFFF5F7, 0xFFFFFF, 0xF2789F, 0xFDE0EA, 0x3E9BE0, 0xE3D8DC},
+             {0x241A1E, 0x32242A, 0xF49AB8, 0x45303A, 0x6FC0F2, 0x4A3A41}},
+            {{0xF7F1EE, 0xFFFDFB, 0xE5483F, 0xFBE7E2, 0xE5483F, 0xD8C9C2},
+             {0x171210, 0x241B17, 0xFF7A6B, 0x3A2620, 0xFF7A6B, 0x4A3830}},
+            {{0xEFFAF4, 0xFFFFFF, 0x159A6C, 0xD9F2E4, 0x159A6C, 0xCFE0D6},
+             {0x101B16, 0x1A2921, 0x4CC79A, 0x22392D, 0x4CC79A, 0x35473C}},
+            {{0xF6F2FC, 0xFFFFFF, 0x7C5CD6, 0xE9E0FA, 0x7C5CD6, 0xDCD2EC},
+             {0x171221, 0x241B33, 0xA98BF0, 0x322647, 0xA98BF0, 0x413457}},
+            {{0xEFF6FC, 0xFFFFFF, 0x1478C8, 0xD9EBFA, 0x1478C8, 0xCBDCEA},
+             {0x0E1822, 0x182635, 0x5FAEE8, 0x20384C, 0x5FAEE8, 0x2E4256}},
+    };
+
+    private String theme() {
+        return prefs().getString("theme", "pinkblue");
+    }
+
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     private int color(int id) {
-        // Monet dynamic color (Android 12+): derive accent/background from the
-        // system palette generated from the user's wallpaper.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            boolean night = (getResources().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            if (id == R.color.accent) {
-                return getColor(night ? android.R.color.system_accent1_200
-                        : android.R.color.system_accent1_600);
-            }
-            if (id == R.color.accent_bg) {
-                return getColor(night ? android.R.color.system_accent1_800
-                        : android.R.color.system_accent1_50);
-            }
-            if (id == R.color.bg) {
-                return getColor(night ? android.R.color.system_neutral1_900
-                        : android.R.color.system_neutral1_50);
-            }
-            if (id == R.color.card) {
-                return getColor(night ? android.R.color.system_neutral1_800
-                        : android.R.color.system_neutral1_10);
-            }
-            if (id == R.color.ok_track) {
-                return getColor(night ? android.R.color.system_accent1_300
-                        : android.R.color.system_accent1_500);
-            }
+        int idx = 1;
+        for (int i = 0; i < THEMES.length; i++) {
+            if (THEMES[i][0].equals(theme())) idx = i;
+        }
+        boolean night = isNight();
+        if (idx > 0) {
+            int[] pal = PALETTES[idx][night ? 1 : 0];
+            if (id == R.color.bg) return 0xFF000000 | pal[0];
+            if (id == R.color.card) return 0xFF000000 | pal[1];
+            if (id == R.color.accent) return 0xFF000000 | pal[2];
+            if (id == R.color.accent_bg) return 0xFF000000 | pal[3];
+            if (id == R.color.ok_track) return 0xFF000000 | pal[4];
+            if (id == R.color.switch_track_off) return 0xFF000000 | pal[5];
+            if (id == R.color.divider) return 0xFF000000 | pal[3];
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Monet dynamic color from the wallpaper palette; vivid track.
+            if (id == R.color.accent) return getColor(night
+                    ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+            if (id == R.color.accent_bg) return getColor(night
+                    ? android.R.color.system_accent1_800 : android.R.color.system_accent1_100);
+            if (id == R.color.bg) return getColor(night
+                    ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_50);
+            if (id == R.color.card) return getColor(night
+                    ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_10);
+            if (id == R.color.ok_track) return getColor(night
+                    ? android.R.color.system_accent1_300 : android.R.color.system_accent1_600);
+            if (id == R.color.switch_track_off) return getColor(night
+                    ? android.R.color.system_neutral1_700 : android.R.color.system_neutral1_200);
         }
         return getColor(id);
+    }
+
+    private String themeLabel() {
+        boolean zh = getResources().getConfiguration().getLocales().get(0)
+                .getLanguage().startsWith("zh");
+        for (String[] t : THEMES) if (t[0].equals(theme())) return zh ? t[1] : t[2];
+        return THEMES[1][zh ? 1 : 2];
+    }
+
+    private void showThemeSheet() {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(rounded(color(R.color.bg), 28));
+        sheet.setPadding(dp(20), dp(12), dp(20), dp(24));
+        TextView handle = text("—", 14, R.color.subtext, true);
+        handle.setGravity(Gravity.CENTER);
+        sheet.addView(handle);
+        TextView title = text(getString(R.string.theme), 18, R.color.text, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(4), 0, dp(14));
+        sheet.addView(title);
+        boolean zh = getResources().getConfiguration().getLocales().get(0)
+                .getLanguage().startsWith("zh");
+        for (int i = 0; i < THEMES.length; i += 2) {
+            LinearLayout gridRow = new LinearLayout(this);
+            for (int j = i; j < Math.min(i + 2, THEMES.length); j++) {
+                final int idx = j;
+                boolean selected = THEMES[j][0].equals(theme());
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setBackground(rounded(color(selected
+                        ? R.color.accent_bg : R.color.card), 20));
+                tile.setPadding(dp(16), dp(14), dp(16), dp(14));
+                LinearLayout swatches = new LinearLayout(this);
+                int[] cols = idx == 0
+                        ? new int[]{0xF2B8C6, 0xA8C8EC, 0xB8E0C8}
+                        : new int[]{PALETTES[idx][0][3], PALETTES[idx][0][4], PALETTES[idx][0][2]};
+                for (int c : cols) {
+                    TextView dot = text("", 10, R.color.text, false);
+                    GradientDrawable d = new GradientDrawable();
+                    d.setShape(GradientDrawable.OVAL);
+                    d.setColor(0xFF000000 | c);
+                    dot.setBackground(d);
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(22), dp(22));
+                    dlp.rightMargin = dp(6);
+                    dot.setLayoutParams(dlp);
+                    swatches.addView(dot);
+                }
+                tile.addView(swatches);
+                LinearLayout bottom = new LinearLayout(this);
+                bottom.setPadding(0, dp(12), 0, 0);
+                bottom.addView(text(zh ? THEMES[j][1] : THEMES[j][2], 15, R.color.text, selected),
+                        new LinearLayout.LayoutParams(0,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                if (selected) bottom.addView(text("✓", 16, R.color.accent, true));
+                tile.addView(bottom);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                tile.setLayoutParams(tlp);
+                tile.setOnClickListener(v -> {
+                    prefs().edit().putString("theme", THEMES[idx][0]).apply();
+                    dialog.dismiss();
+                    recreate();
+                });
+                gridRow.addView(tile);
+            }
+            sheet.addView(gridRow);
+        }
+        dialog.setContentView(sheet);
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                    android.graphics.Color.TRANSPARENT));
+        }
+        dialog.show();
     }
 
     private GradientDrawable rounded(int fill, float radiusDp) {
@@ -760,6 +875,16 @@ public class MainActivity extends Activity {
         titleRow.addView(shizukuBadge);
         titles.addView(titleRow);
         titles.addView(text(getString(R.string.app_subtitle), 13, R.color.subtext, false));
+        TextView themePill = text(getString(R.string.theme) + " · " + themeLabel() + "  ›",
+                12, R.color.accent, true);
+        themePill.setBackground(rounded(color(R.color.accent_bg), 14));
+        themePill.setPadding(dp(10), dp(5), dp(10), dp(5));
+        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        themeLp.topMargin = dp(6);
+        themePill.setLayoutParams(themeLp);
+        themePill.setOnClickListener(v -> showThemeSheet());
+        titles.addView(themePill);
         header.addView(titles,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
