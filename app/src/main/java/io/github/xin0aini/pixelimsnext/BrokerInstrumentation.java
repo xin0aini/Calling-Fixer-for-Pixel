@@ -198,9 +198,24 @@ public class BrokerInstrumentation extends Instrumentation {
                     // on local (460) networks, so even a "forbidden" local
                     // entry may camp. A PLMN that does not exist here fails
                     // registration and stays locked in manual mode.
+                    // Best lock: a network that exists here but this SIM is
+                    // forbidden from (present in cell info AND on the SIM
+                    // forbidden list, e.g. China Broadnet). Registration is
+                    // rejected and manual mode persists. A nonexistent PLMN
+                    // fails selection and reverts to automatic.
+                    String presentForbidden = null;
+                    for (String[] scannedOp : scanned) {
+                        if ("3".equals(scannedOp[1])
+                                && present.contains(scannedOp[0])) {
+                            presentForbidden = scannedOp[0];
+                            break;
+                        }
+                    }
                     String absent = present.isEmpty() ? null
                             : absentPlmn(context, subId, present);
-                    if (absent != null) {
+                    if (presentForbidden != null) {
+                        plmn = presentForbidden;
+                    } else if (absent != null) {
                         plmn = absent;
                     } else if (forbiddenLocal != null) {
                         plmn = forbiddenLocal;
