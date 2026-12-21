@@ -99,6 +99,38 @@ public class BrokerInstrumentation extends Instrumentation {
                                 == enabled));
                 break;
             }
+            case "netGet": {
+                android.telephony.TelephonyManager tm = telephony(context, subId);
+                boolean blocked = tm.getNetworkSelectionMode()
+                        == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
+                result.putString("networkBlocked", String.valueOf(blocked));
+                String plmn = tm.getManualNetworkSelectionPlmn();
+                result.putString("manualPlmn", plmn == null ? "" : plmn);
+                break;
+            }
+            case "netBlockSet": {
+                boolean enabled = Boolean.parseBoolean(args.getString("enabled", "false"));
+                android.telephony.TelephonyManager tm = telephony(context, subId);
+                String plmn = tm.getManualNetworkSelectionPlmn();
+                if (enabled) {
+                    // Lock onto a network this SIM cannot register on (forbidden
+                    // PLMN), so it never camps on a roaming base station and calls
+                    // must go over cross-SIM / Wi-Fi Calling. Keep the PLMN the
+                    // user already picked manually; default to China Broadnet,
+                    // forbidden for the RedPocket/AT&T roaming profile.
+                    if (plmn == null || plmn.isEmpty()) plmn = "46015";
+                    tm.setNetworkSelectionModeManual(plmn, true);
+                } else {
+                    tm.setNetworkSelectionModeAutomatic();
+                }
+                Thread.sleep(500);
+                boolean blocked = tm.getNetworkSelectionMode()
+                        == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
+                result.putString("networkBlocked", String.valueOf(blocked));
+                result.putString("manualPlmn", plmn == null ? "" : plmn);
+                result.putString("verified", String.valueOf(blocked == enabled));
+                break;
+            }
             case "wfcRoamingSet": {
                 boolean enabled = Boolean.parseBoolean(args.getString("enabled", "false"));
                 Object mm = mmTel(context, subId);
@@ -138,6 +170,12 @@ public class BrokerInstrumentation extends Instrumentation {
         } catch (NoSuchMethodException e) {
             call(manager, "overrideConfig", subId, bundle);
         }
+    }
+
+    private static android.telephony.TelephonyManager telephony(Context context, int subId) {
+        android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager)
+                context.getSystemService(Context.TELEPHONY_SERVICE);
+        return tm.createForSubscriptionId(subId);
     }
 
     private static Object mmTel(Context context, int subId) throws Exception {

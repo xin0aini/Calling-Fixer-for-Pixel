@@ -16,4 +16,5 @@ interface IPrivService {
     String setImsFeature(int subId, String featureId, boolean enabled) = 10;
     String resetImsFeatures(int subId) = 11;
     String setCaptivePortalFix(boolean enabled) = 12;
+    String setNetworkBlock(int subId, boolean enabled) = 13;
 }

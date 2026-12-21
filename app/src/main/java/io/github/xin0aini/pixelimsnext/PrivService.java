@@ -290,6 +290,14 @@ public class PrivService extends IPrivService.Stub {
                 } catch (Throwable t) {
                     o.put("servingError", err(t));
                 }
+                JSONObject net = networkBlockState(sub);
+                if (net != null) {
+                    try {
+                        o.put("networkBlocked", net.optBoolean("networkBlocked"));
+                        o.put("manualPlmn", net.optString("manualPlmn"));
+                    } catch (Exception ignored) {
+                    }
+                }
                 JSONObject wfc = wfcState(sub);
                 if (wfc != null) {
                     try {
@@ -364,6 +372,50 @@ public class PrivService extends IPrivService.Stub {
         wfcCache.put(subId, state);
         wfcCacheAt.put(subId, now);
         return state;
+    }
+
+    private static final Map<Integer, JSONObject> netCache = new HashMap<>();
+    private static final Map<Integer, Long> netCacheAt = new HashMap<>();
+
+    /** Manual-selection (base-station block) state, broker-backed like wfcState. */
+    private JSONObject networkBlockState(int subId) {
+        long now = System.currentTimeMillis();
+        Long at = netCacheAt.get(subId);
+        if (at != null && now - at < 30000 && netCache.containsKey(subId)) {
+            return netCache.get(subId);
+        }
+        JSONObject state = null;
+        JSONObject r = brokerCall("op", "netGet", "subId", String.valueOf(subId));
+        if (brokerOk(r)) {
+            try {
+                state = new JSONObject();
+                state.put("networkBlocked",
+                        Boolean.parseBoolean(r.optString("networkBlocked")));
+                state.put("manualPlmn", r.optString("manualPlmn"));
+            } catch (Exception ignored) {
+                state = null;
+            }
+        }
+        netCache.put(subId, state);
+        netCacheAt.put(subId, now);
+        return state;
+    }
+
+    @Override
+    public String setNetworkBlock(int subId, boolean enabled) {
+        JSONObject r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
+                "enabled", String.valueOf(enabled));
+        netCache.remove(subId);
+        JSONObject e;
+        if (brokerOk(r)) {
+            e = event("networkBlock", "subId", subId, "enabled", enabled,
+                    "verified", "true".equals(r.optString("verified")),
+                    "plmn", r.optString("manualPlmn"));
+        } else {
+            e = event("networkBlock", "subId", subId, "enabled", enabled,
+                    "error", r.optString("error", "broker failed"));
+        }
+        return new JSONArray().put(e).toString();
     }
 
     private void cacheWfcState(int subId, JSONObject brokerResult) {
