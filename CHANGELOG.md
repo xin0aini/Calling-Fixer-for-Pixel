@@ -6,6 +6,14 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.16 — 2026-12-22
+
+- Base-station block locality now comes from every active
+  subscription's cell info / serving operator, not only the
+  blocked SIM (which is not camped, so its cell info is empty and
+  selection fell back to a foreign forbidden PLMN whose manual
+  selection failed and reverted to automatic).
+
 ## 0.1.15 — 2026-12-21
 
 - Broker instrumentation calls are now serialized: concurrent
