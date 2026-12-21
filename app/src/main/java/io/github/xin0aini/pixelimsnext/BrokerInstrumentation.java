@@ -194,16 +194,16 @@ public class BrokerInstrumentation extends Instrumentation {
                             forbiddenLocal = scannedOp[0];
                         }
                     }
-                    if (forbiddenLocal != null) {
+                    // Prefer a nonexistent local PLMN: this SIM can register
+                    // on local (460) networks, so even a "forbidden" local
+                    // entry may camp. A PLMN that does not exist here fails
+                    // registration and stays locked in manual mode.
+                    String absent = present.isEmpty() ? null
+                            : absentPlmn(context, subId, present);
+                    if (absent != null) {
+                        plmn = absent;
+                    } else if (forbiddenLocal != null) {
                         plmn = forbiddenLocal;
-                    } else if (!present.isEmpty()) {
-                        // Scan worked but no network is marked forbidden for this
-                        // SIM. Lock onto a local PLMN that does not exist here
-                        // (absent from the scan, not the home PLMN): the SIM
-                        // cannot register on it either.
-                        String absent = absentPlmn(context, subId, present);
-                        if (absent != null) plmn = absent;
-                        else if (forbidden != null) plmn = forbidden;
                     } else if (forbidden != null) {
                         plmn = forbidden;
                     }
@@ -219,6 +219,17 @@ public class BrokerInstrumentation extends Instrumentation {
                 Thread.sleep(500);
                 boolean blocked = tm.getNetworkSelectionMode()
                         == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
+                if (enabled && !blocked && !pending && plmn != null) {
+                    // Selection reverted to automatic; submit once more and
+                    // keep the manual lock.
+                    String target = plmn;
+                    pending = runBounded(
+                            () -> tm.setNetworkSelectionModeManual(target, true));
+                    Thread.sleep(500);
+                    blocked = tm.getNetworkSelectionMode()
+                            == android.telephony.TelephonyManager
+                                    .NETWORK_SELECTION_MODE_MANUAL;
+                }
                 result.putString("networkBlocked", String.valueOf(blocked));
                 result.putString("manualPlmn", plmn == null ? "" : plmn);
                 result.putString("pending", String.valueOf(pending));
@@ -370,7 +381,7 @@ public class BrokerInstrumentation extends Instrumentation {
             }
         }
         if (mcc == null) return null;
-        for (int mnc = 0; mnc < 100; mnc++) {
+        for (int mnc = 99; mnc >= 0; mnc--) {
             String candidate = mcc + String.format("%02d", mnc);
             if (!present.contains(candidate) && !candidate.equals(home)) {
                 return candidate;
