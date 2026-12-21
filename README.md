@@ -66,7 +66,9 @@ and English / Simplified Chinese interface.
 
 Download the signed APK from
 [Releases](https://github.com/xin0aini/Pixel-IMS-Next/releases),
-install [Shizuku](https://shizuku.rikka.app/), start it, and grant
+install [Shizuku](https://github.com/HSSkyBoy/Shizuku) (this maintained
+fork is recommended — the official build lags behind and often fails
+to open on Android 17+), start it, and grant
 Pixel IMS Next access. No root required.
 
 > Do not use other CarrierConfig-writing apps (pixel-ims-apn-tuner,

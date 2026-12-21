@@ -38,5 +38,5 @@ the following upstream projects:
   (kyujin-cho/pixel-volte-patch). `BrokerInstrumentation.java` is an
   original implementation of that mechanism; no source code was copied.
 
-Shizuku (https://shizuku.rikka.app/) is used at runtime for privilege
+Shizuku (https://github.com/HSSkyBoy/Shizuku) is used at runtime for privilege
 activation and is not bundled with this project.
