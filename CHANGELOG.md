@@ -6,6 +6,14 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.13 — 2026-12-21
+
+- Base-station block now executes directly in the Shizuku shell
+  service (which already carries MODIFY_PHONE_STATE) instead of
+  the instrumentation broker, which kept timing out after 60s on
+  Android 18 beta. Broker remains a fallback on SecurityException.
+- Network-block state is also read directly first.
+
 ## 0.1.12 — 2026-12-21
 
 - Base-station block now prefers a forbidden PLMN in the local MCC

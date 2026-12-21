@@ -439,13 +439,22 @@ public class PrivService extends IPrivService.Stub {
             new Thread(() -> {
                 try {
                     JSONObject state = null;
-                    JSONObject r = brokerCall("op", "netGet", "subId",
-                            String.valueOf(subId));
-                    if (brokerOk(r)) {
+                    try {
+                        TelephonyManager tm = telephony(subId);
                         state = new JSONObject();
-                        state.put("networkBlocked", Boolean.parseBoolean(
-                                r.optString("networkBlocked")));
-                        state.put("manualPlmn", r.optString("manualPlmn"));
+                        state.put("networkBlocked", tm.getNetworkSelectionMode()
+                                == TelephonyManager.NETWORK_SELECTION_MODE_MANUAL);
+                        String plmn = tm.getManualNetworkSelectionPlmn();
+                        state.put("manualPlmn", plmn == null ? "" : plmn);
+                    } catch (Throwable directError) {
+                        JSONObject r = brokerCall("op", "netGet", "subId",
+                                String.valueOf(subId));
+                        if (brokerOk(r)) {
+                            state = new JSONObject();
+                            state.put("networkBlocked", Boolean.parseBoolean(
+                                    r.optString("networkBlocked")));
+                            state.put("manualPlmn", r.optString("manualPlmn"));
+                        }
                     }
                     netCache.put(subId, state);
                     netCacheAt.put(subId, System.currentTimeMillis());
@@ -458,10 +467,146 @@ public class PrivService extends IPrivService.Stub {
         return netCache.get(subId);
     }
 
+    private static TelephonyManager telephony(int subId) throws Exception {
+        return context().getSystemService(TelephonyManager.class)
+                .createForSubscriptionId(subId);
+    }
+
+    /**
+     * Base-station block executed directly in this shell process. The broker
+     * instrumentation path kept timing out on network selection (Android 18
+     * beta), while shell identity already carries MODIFY_PHONE_STATE.
+     */
+    private JSONObject directNetworkBlock(int subId, boolean enabled) throws Exception {
+        TelephonyManager tm = telephony(subId);
+        String plmn = tm.getManualNetworkSelectionPlmn();
+        StringBuilder info = new StringBuilder();
+        boolean pending;
+        if (enabled) {
+            java.util.List<String> forbidden = new ArrayList<>();
+            try {
+                Object f = call(tm, "getForbiddenPlmns");
+                if (f instanceof String[]) {
+                    for (String x : (String[]) f) {
+                        if (x != null && !x.isEmpty()) forbidden.add(x);
+                    }
+                }
+            } catch (Throwable t) {
+                info.append("forbiddenPlmns:").append(err(t)).append(' ');
+            }
+            java.util.Set<String> present = new java.util.HashSet<>();
+            java.util.Set<String> localMccs = new java.util.HashSet<>();
+            try {
+                java.util.List<android.telephony.CellInfo> cells = tm.getAllCellInfo();
+                if (cells != null) {
+                    for (android.telephony.CellInfo cell : cells) {
+                        android.telephony.CellIdentity id = cell.getCellIdentity();
+                        if (id == null) continue;
+                        String mcc = (String) call(id, "getMccString");
+                        String mnc = (String) call(id, "getMncString");
+                        if (mcc == null || mnc == null) continue;
+                        present.add(mcc + mnc);
+                        localMccs.add(mcc);
+                    }
+                }
+            } catch (Throwable t) {
+                info.append("cellInfo:").append(err(t)).append(' ');
+            }
+            info.append("forbidden=").append(forbidden.size())
+                    .append(" present=").append(present).append(' ');
+            String chosen = null;
+            for (String x : forbidden) {
+                if (x.length() >= 3 && localMccs.contains(x.substring(0, 3))) {
+                    chosen = x;
+                    break;
+                }
+            }
+            if (chosen == null && !present.isEmpty()) {
+                String home = null;
+                try {
+                    android.telephony.SubscriptionManager sm =
+                            (android.telephony.SubscriptionManager) context()
+                                    .getSystemService(
+                                            Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+                    SubscriptionInfo si = sm.getActiveSubscriptionInfo(subId);
+                    if (si != null) home = si.getMccString() + si.getMncString();
+                } catch (Throwable ignored) {
+                }
+                String mcc = localMccs.iterator().next();
+                for (int i = 0; i < 100 && chosen == null; i++) {
+                    String candidate = mcc + String.format("%02d", i);
+                    if (!present.contains(candidate) && !candidate.equals(home)
+                            && !forbidden.contains(candidate)) {
+                        // Absent local PLMN; also try 3-digit MNC form check
+                        // via present set only, 2-digit is enough to lock.
+                        chosen = candidate;
+                    }
+                }
+            }
+            if (chosen == null && !forbidden.isEmpty()) chosen = forbidden.get(0);
+            if (chosen != null) plmn = chosen;
+            if (plmn == null || plmn.isEmpty()) {
+                throw new IllegalStateException(
+                        "no forbidden network found [" + info.toString().trim() + "]");
+            }
+            String target = plmn;
+            pending = runBounded(() -> {
+                if (!tm.setNetworkSelectionModeManual(target, true)) {
+                    throw new IllegalStateException("manual selection rejected");
+                }
+            });
+        } else {
+            pending = runBounded(tm::setNetworkSelectionModeAutomatic);
+        }
+        Thread.sleep(500);
+        boolean blocked = tm.getNetworkSelectionMode()
+                == TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
+        JSONObject r = new JSONObject();
+        r.put("ok", "true");
+        r.put("networkBlocked", String.valueOf(blocked));
+        String manual = tm.getManualNetworkSelectionPlmn();
+        r.put("manualPlmn", manual == null ? (plmn == null ? "" : plmn) : manual);
+        r.put("pending", String.valueOf(pending));
+        r.put("verified", String.valueOf(blocked == enabled || pending));
+        r.put("scanInfo", info.toString().trim());
+        return r;
+    }
+
+    private static boolean runBounded(Runnable call) throws Exception {
+        final Throwable[] failure = new Throwable[1];
+        Thread t = new Thread(() -> {
+            try {
+                call.run();
+            } catch (Throwable e) {
+                failure[0] = e;
+            }
+        });
+        t.start();
+        t.join(15000);
+        if (t.isAlive()) return true;
+        if (failure[0] instanceof SecurityException) {
+            throw (SecurityException) failure[0];
+        }
+        if (failure[0] != null) throw new Exception(failure[0]);
+        return false;
+    }
+
     @Override
     public String setNetworkBlock(int subId, boolean enabled) {
-        JSONObject r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
-                "enabled", String.valueOf(enabled));
+        JSONObject r;
+        try {
+            r = directNetworkBlock(subId, enabled);
+        } catch (SecurityException se) {
+            r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
+                    "enabled", String.valueOf(enabled));
+        } catch (Throwable t) {
+            r = new JSONObject();
+            try {
+                r.put("ok", "false");
+                r.put("error", err(t));
+            } catch (Exception ignored) {
+            }
+        }
         if (brokerOk(r)) {
             try {
                 JSONObject state = new JSONObject();
