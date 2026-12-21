@@ -178,4 +178,6 @@
     <string name="update_later">稍后</string>
     <string name="update_latest">已是最新版本（%1$s）。</string>
     <string name="update_failed">检查更新失败，请检查网络后重试。</string>
+    <string name="badge_ims_on">IMS 已注册</string>
+    <string name="badge_ims_off">IMS 未注册</string>
 </resources>
