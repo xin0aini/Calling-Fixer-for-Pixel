@@ -413,7 +413,8 @@ public class PrivService extends IPrivService.Stub {
                     "plmn", r.optString("manualPlmn"));
         } else {
             e = event("networkBlock", "subId", subId, "enabled", enabled,
-                    "error", r.optString("error", "broker failed"));
+                    "error", r.optString("error", "broker failed"),
+                    "scanInfo", r.optString("scanInfo"));
         }
         return new JSONArray().put(e).toString();
     }

@@ -121,8 +121,25 @@ public class BrokerInstrumentation extends Instrumentation {
                     // hardcoded; if the scan finds no forbidden network, keep an
                     // existing manual selection, otherwise fail loudly instead of
                     // locking onto a registrable network.
-                    String forbidden = findForbiddenPlmn(subId);
-                    if (forbidden != null) plmn = forbidden;
+                    java.util.List<String[]> scanned = scanOperators(context, subId, result);
+                    String forbidden = null;
+                    java.util.Set<String> present = new java.util.HashSet<>();
+                    for (String[] scannedOp : scanned) {
+                        present.add(scannedOp[0]);
+                        if ("3".equals(scannedOp[1]) && forbidden == null) {
+                            forbidden = scannedOp[0];
+                        }
+                    }
+                    if (forbidden != null) {
+                        plmn = forbidden;
+                    } else if (!scanned.isEmpty()) {
+                        // Scan worked but no network is marked forbidden for this
+                        // SIM. Lock onto a local PLMN that does not exist here
+                        // (absent from the scan, not the home PLMN): the SIM
+                        // cannot register on it either.
+                        String absent = absentPlmn(context, subId, present);
+                        if (absent != null) plmn = absent;
+                    }
                     if (plmn == null || plmn.isEmpty()) {
                         throw new IllegalStateException(
                                 "no forbidden network found in scan");
@@ -178,6 +195,105 @@ public class BrokerInstrumentation extends Instrumentation {
         } catch (NoSuchMethodException e) {
             call(manager, "overrideConfig", subId, bundle);
         }
+    }
+
+    /**
+     * Scans available networks (the same list Settings' manual network selection
+     * shows) and returns [plmn, state] pairs; state 1 available, 2 current,
+     * 3 forbidden. Tries TelephonyManager's hidden getAvailableNetworks first,
+     * then ITelephony variants. Diagnostics land in result["scanInfo"] so a
+     * failure is visible in the app log instead of a bare "not found".
+     * The scan can take a while.
+     */
+    private static java.util.List<String[]> scanOperators(
+            Context context, int subId, Bundle result) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        StringBuilder info = new StringBuilder();
+        Object scan = null;
+        try {
+            scan = call(telephony(context, subId), "getAvailableNetworks");
+            info.append("tm ");
+        } catch (Throwable t) {
+            info.append("tm:").append(describe(t)).append(' ');
+        }
+        if (scan == null) {
+            try {
+                Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+                Object binder = serviceManager.getMethod("getService", String.class)
+                        .invoke(null, "phone");
+                Class<?> stub = Class.forName(
+                        "com.android.internal.telephony.ITelephony$Stub");
+                Object telephony = stub.getMethod("asInterface", android.os.IBinder.class)
+                        .invoke(null, binder);
+                for (String name : new String[]{"getAvailableNetworks",
+                        "getAvailableNetworksForSubscription"}) {
+                    try {
+                        scan = call(telephony, name, subId);
+                        info.append(name).append(' ');
+                        break;
+                    } catch (Throwable t) {
+                        info.append(name).append(':').append(describe(t)).append(' ');
+                    }
+                }
+            } catch (Throwable t) {
+                info.append("phone:").append(describe(t)).append(' ');
+            }
+        }
+        if (scan != null) {
+            try {
+                java.util.List<?> operators =
+                        (java.util.List<?>) call(scan, "getOperators");
+                if (operators != null) {
+                    for (Object operator : operators) {
+                        String numeric = (String) call(operator, "getOperatorNumeric");
+                        int state = (Integer) call(operator, "getState");
+                        if (numeric != null && !numeric.isEmpty()) {
+                            out.add(new String[]{numeric, String.valueOf(state)});
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                info.append("parse:").append(describe(t)).append(' ');
+            }
+        }
+        info.append("ops=");
+        for (String[] op : out) info.append(op[0]).append(':').append(op[1]).append(',');
+        String text = info.toString().trim();
+        if (text.length() > 240) text = text.substring(0, 240);
+        result.putString("scanInfo", text);
+        return out;
+    }
+
+    /**
+     * A local PLMN absent from the scan and different from the home PLMN, so the
+     * SIM cannot register on it here. Null if none can be derived.
+     */
+    private static String absentPlmn(Context context, int subId,
+            java.util.Set<String> present) {
+        String home = null;
+        try {
+            android.telephony.SubscriptionManager sm =
+                    (android.telephony.SubscriptionManager) context.getSystemService(
+                            Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+            android.telephony.SubscriptionInfo info = sm.getActiveSubscriptionInfo(subId);
+            if (info != null) home = info.getMccString() + info.getMncString();
+        } catch (Throwable ignored) {
+        }
+        String mcc = null;
+        for (String plmn : present) {
+            if (plmn.length() >= 5 && !plmn.equals(home)) {
+                mcc = plmn.substring(0, 3);
+                break;
+            }
+        }
+        if (mcc == null) return null;
+        for (int mnc = 0; mnc < 100; mnc++) {
+            String candidate = mcc + String.format("%02d", mnc);
+            if (!present.contains(candidate) && !candidate.equals(home)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private static android.telephony.TelephonyManager telephony(Context context, int subId) {
