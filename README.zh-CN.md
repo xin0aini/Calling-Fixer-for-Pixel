@@ -16,6 +16,9 @@ app 界面支持**简体中文与英语**（可在 app 内切换）；下方截�
 
 [English](README.md)
 
+关键词：Pixel VoLTE VoWiFi Wi-Fi 通话 VoNR ViLTE 跨卡备用通话
+Shizuku 运营商配置 Pixel 10 Android 18 TikTok 修复 免 root
+
 ## 功能介绍
 
 ### 跨卡备用通话与 Wi-Fi 通话
