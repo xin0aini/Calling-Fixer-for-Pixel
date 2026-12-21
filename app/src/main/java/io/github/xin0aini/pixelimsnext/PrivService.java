@@ -113,6 +113,38 @@ public class PrivService extends IPrivService.Stub {
         }
     }
 
+    /** exec with a hard timeout so a wedged broker cannot hang the service. */
+    private static String execTimeout(String cmd, int seconds) {
+        try {
+            Process p = new ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start();
+            StringBuilder sb = new StringBuilder();
+            Thread reader = new Thread(() -> {
+                try (BufferedReader r = new BufferedReader(
+                        new InputStreamReader(p.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        synchronized (sb) {
+                            sb.append(line).append('\n');
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+            reader.setDaemon(true);
+            reader.start();
+            if (!p.waitFor(seconds, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return "broker timeout after " + seconds + "s";
+            }
+            reader.join(1000);
+            synchronized (sb) {
+                return sb.toString();
+            }
+        } catch (Exception e) {
+            return "exec failed: " + e;
+        }
+    }
+
     private static String err(Throwable t) {
         while (t.getCause() != null) t = t.getCause();
         return t.getClass().getSimpleName() + ": " + t.getMessage();
@@ -166,7 +198,7 @@ public class PrivService extends IPrivService.Stub {
             cmd.append(" -e ").append(keyValues[i]).append(' ').append(value);
         }
         cmd.append(' ').append(BuildConfig.APPLICATION_ID).append("/.BrokerInstrumentation");
-        String out = exec(cmd.toString());
+        String out = execTimeout(cmd.toString(), 25);
         JSONObject result = new JSONObject();
         try {
             for (String line : out.split("\n")) {
