@@ -162,7 +162,7 @@
     <string name="factory_confirm_title">恢复原厂设置？</string>
     <string name="factory_confirm_message">将清除本 app 修改的所有设置：IMS 功能覆盖、备用通话、自动切换移动数据、Wi-Fi 通话、iwlan VPN 排除和网络验证修复，并关闭自动启用。运营商与系统默认设置不受影响。</string>
     <string name="network_block">不连接基站</string>
-    <string name="network_block_hint">手动锁定到无法注册的网络，SIM 不驻网漫游，通话只能走跨卡/Wi-Fi 通话；关闭恢复自动选网</string>
-    <string name="log_network_block_on">%1$s: 已锁定不连接基站</string>
+    <string name="network_block_hint">自动扫描并锁定无法注册的网络，SIM 不驻网漫游，通话只能走跨卡/Wi-Fi 通话；关闭恢复自动选网。打开时扫描可能需要约一分钟</string>
+    <string name="log_network_block_on">%1$s: 已锁定不连接基站（PLMN %2$s）</string>
     <string name="log_network_block_off">%1$s: 已恢复自动选网</string>
 </resources>
