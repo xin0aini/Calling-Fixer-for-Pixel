@@ -110,7 +110,7 @@
     <string name="section_calling">通话</string>
     <string name="section_ims">IMS 功能</string>
     <string name="section_network">网络与显示</string>
-    <string name="effective_features">生效功能：%1$s</string>
+    <string name="effective_label">生效功能：</string>
     <string name="reset_features">重置 IMS 功能为运营商默认</string>
     <string name="feat_volte">VoLTE（4G 通话）</string>
     <string name="feat_vowifi">VoWiFi（运营商 Wi-Fi 通话）</string>
@@ -119,8 +119,8 @@
     <string name="feat_ut">UT（IMS 通话设置）</string>
     <string name="feat_crossSimCarrier">运营商允许跨卡通话</string>
     <string name="feat_wfcRoamingCarrier">漫游 Wi-Fi 通话（运营商）</string>
-    <string name="feat_ussdIms">USSD over IMS</string>
-    <string name="feat_nrSa">5G NSA/SA</string>
+    <string name="feat_ussdIms">USSD over IMS（USSD 代码走 IMS）</string>
+    <string name="feat_nrSa">5G NSA/SA（5G 组网方式）</string>
     <string name="feat_nrSignalBars">5G 信号格</string>
     <string name="feat_ltePlus">LTE+ 图标</string>
     <string name="feat_apnEdit">允许编辑 APN</string>
@@ -134,4 +134,27 @@
     <string name="log_reset_features">%1$s：IMS 功能已重置为运营商默认</string>
     <string name="log_captive_on">已打开网络验证修复</string>
     <string name="log_captive_off">已关闭网络验证修复</string>
+
+    <string name="tab_home">主页</string>
+    <string name="tab_sim">SIM %1$d</string>
+    <string name="sim_empty">这个卡槽没有可用的 SIM 卡。</string>
+    <string name="quick_title">快捷功能</string>
+    <string name="tiktok_home_hint">应用于数据卡 %1$s；覆盖 app 读取的 SIM 国家码，不改变基带 MCC/MNC</string>
+    <string name="auto_apply">自动启用</string>
+    <string name="auto_apply_hint">打开 app 时，自动应用上次修改的所有设置</string>
+    <string name="auto_apply_now">立即应用上次设置</string>
+    <string name="log_auto_apply_none">还没有保存的设置，先改一次开关或打开“自动启用”。</string>
+    <string name="log_auto_apply_done">已应用上次保存的设置。</string>
+    <string name="feat_volte_hint">在 4G 网络上直接通话，不回落到 2G/3G</string>
+    <string name="feat_vowifi_hint">连 Wi-Fi 或借另一张卡的流量时，通过 IMS 通话</string>
+    <string name="feat_vonr_hint">在 5G 网络上直接通话，不回落到 4G</string>
+    <string name="feat_vilte_hint">运营商原生视频通话，不是微信那种网络视频</string>
+    <string name="feat_ut_hint">呼叫转移、呼叫等待等通话设置走 IMS</string>
+    <string name="feat_crossSimCarrier_hint">运营商配置允许备用通话（跨卡借流量）</string>
+    <string name="feat_wfcRoamingCarrier_hint">驻留境外网络时，运营商默认允许 Wi-Fi 通话</string>
+    <string name="feat_ussdIms_hint">查余额、*#06# 等 USSD 代码走 IMS，不依赖 2G/3G 电路交换</string>
+    <string name="feat_nrSa_hint">允许 5G 非独立组网（NSA）和独立组网（SA）</string>
+    <string name="feat_nrSignalBars_hint">状态栏显示 5G NR 信号格</string>
+    <string name="feat_ltePlus_hint">4G 时状态栏显示 LTE+ 图标</string>
+    <string name="feat_apnEdit_hint">允许手动新增和修改 APN 接入点</string>
 </resources>

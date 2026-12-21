@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.LocaleManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
@@ -21,6 +22,10 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -42,6 +47,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import rikka.shizuku.Shizuku;
 
@@ -56,6 +62,10 @@ public class MainActivity extends Activity {
 
     private LinearLayout content;
     private LinearLayout shizukuCard;
+    private final List<TextView> tabViews = new ArrayList<>();
+    private int selectedTab;
+    private boolean autoApplyPending;
+    private boolean autoAppliedThisSession;
     private TextView logView;
     private String carrierCsv = "";
     private IPrivService service;
@@ -76,6 +86,10 @@ public class MainActivity extends Activity {
             if (binder == null || !binder.pingBinder()) return;
             service = IPrivService.Stub.asInterface(binder);
             updateShizukuCard();
+            if (prefs().getBoolean("autoApply", false) && !autoAppliedThisSession
+                    && prefs().contains("lastSettings")) {
+                autoApplyPending = true;
+            }
             refresh();
         }
 
@@ -460,6 +474,11 @@ public class MainActivity extends Activity {
     }
 
     private View switchRow(String label, String hint, boolean checked, SwitchAction action) {
+        return switchRow(label, hint, checked, action, null);
+    }
+
+    private View switchRow(String label, String hint, boolean checked, SwitchAction action,
+                           Consumer<Boolean> recorder) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(6), 0, dp(6));
@@ -476,7 +495,34 @@ public class MainActivity extends Activity {
         sw.setTrackTintList(new ColorStateList(states,
                 new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
         sw.setChecked(checked);
-        sw.setOnCheckedChangeListener((b, isChecked) -> run(s -> action.apply(s, isChecked)));
+        sw.setOnCheckedChangeListener((b, isChecked) -> {
+            if (recorder != null) recorder.accept(isChecked);
+            run(s -> action.apply(s, isChecked));
+        });
+        row.addView(sw);
+        return row;
+    }
+
+    /** A switch that only changes local app state (no Shizuku call). */
+    private View switchRowLocal(String label, String hint, boolean checked,
+                                Consumer<Boolean> action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        row.setMinimumHeight(dp(48));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(label, 15, R.color.text, false));
+        if (hint != null) labels.addView(text(hint, 13, R.color.subtext, false));
+        row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Switch sw = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new ColorStateList(states,
+                new int[] {color(R.color.ok), color(R.color.switch_thumb_off)}));
+        sw.setTrackTintList(new ColorStateList(states,
+                new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
+        sw.setChecked(checked);
+        sw.setOnCheckedChangeListener((b, isChecked) -> action.accept(isChecked));
         row.addView(sw);
         return row;
     }
@@ -537,12 +583,55 @@ public class MainActivity extends Activity {
         return getString(res);
     }
 
+    /** Plain-language explanation under every (mostly English-named) feature switch. */
+    private String featureHint(String id) {
+        int res;
+        switch (id) {
+            case "volte": res = R.string.feat_volte_hint; break;
+            case "vowifi": res = R.string.feat_vowifi_hint; break;
+            case "vonr": res = R.string.feat_vonr_hint; break;
+            case "vilte": res = R.string.feat_vilte_hint; break;
+            case "ut": res = R.string.feat_ut_hint; break;
+            case "crossSimCarrier": res = R.string.feat_crossSimCarrier_hint; break;
+            case "wfcRoamingCarrier": res = R.string.feat_wfcRoamingCarrier_hint; break;
+            case "ussdIms": res = R.string.feat_ussdIms_hint; break;
+            case "nrSa": res = R.string.feat_nrSa_hint; break;
+            case "nrSignalBars": res = R.string.feat_nrSignalBars_hint; break;
+            case "ltePlus": res = R.string.feat_ltePlus_hint; break;
+            case "apnEdit": res = R.string.feat_apnEdit_hint; break;
+            case "tiktokFix": res = R.string.feat_tiktokFix_hint; break;
+            default: return null;
+        }
+        return getString(res);
+    }
+
+    /** Short display name for the green "active features" line. */
+    private static String featureShortLabel(String id) {
+        switch (id) {
+            case "volte": return "VoLTE";
+            case "vowifi": return "VoWiFi";
+            case "vonr": return "VoNR";
+            case "vilte": return "ViLTE";
+            case "ut": return "UT";
+            case "crossSimCarrier": return "Cross-SIM";
+            case "wfcRoamingCarrier": return "WFC Roam";
+            case "ussdIms": return "USSD";
+            case "nrSa": return "5G SA";
+            case "nrSignalBars": return "NR Bars";
+            case "ltePlus": return "LTE+";
+            case "apnEdit": return "APN";
+            case "tiktokFix": return "TikTok";
+            default: return id;
+        }
+    }
+
     // ---- layout ----
 
     private View buildShell() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(8), dp(16), dp(16));
+        root.setBackgroundColor(color(R.color.bg));
+        root.setPadding(dp(16), dp(8), dp(16), dp(10));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -569,26 +658,77 @@ public class MainActivity extends Activity {
 
         shizukuCard = card(null);
         root.addView(shizukuCard);
+
+        LinearLayout scrollContent = new LinearLayout(this);
+        scrollContent.setOrientation(LinearLayout.VERTICAL);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        root.addView(content);
-
+        scrollContent.addView(content);
         LinearLayout logCard = card(getString(R.string.log_title));
         logView = text("", 12, R.color.subtext, false);
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
         logCard.addView(logView);
-        root.addView(logCard);
+        scrollContent.addView(logCard);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(color(R.color.bg));
-        scroll.addView(root);
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+        scroll.addView(scrollContent);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        root.addView(buildTabBar());
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            v.setPadding(dp(16) + bars.left, dp(8) + bars.top,
+                    dp(16) + bars.right, dp(10) + bars.bottom);
             return WindowInsets.CONSUMED;
         });
-        return scroll;
+        return root;
+    }
+
+    /** Bottom tab bar: Home / SIM 1 / SIM 2, pill style like a dashboard app. */
+    private View buildTabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackground(rounded(color(R.color.card), 24));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        bar.setLayoutParams(lp);
+        String[] labels = {getString(R.string.tab_home),
+                getString(R.string.tab_sim, 1), getString(R.string.tab_sim, 2)};
+        tabViews.clear();
+        for (int i = 0; i < labels.length; i++) {
+            TextView tab = text(labels[i], 15, R.color.subtext, false);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(8), dp(10), dp(8), dp(10));
+            tab.setMinHeight(dp(48));
+            final int index = i;
+            tab.setOnClickListener(v -> {
+                if (selectedTab == index) return;
+                selectedTab = index;
+                updateTabBar();
+                if (lastStatusJson != null && !lastStatusJson.has("error")) {
+                    render(lastStatusJson);
+                }
+            });
+            tabViews.add(tab);
+            bar.addView(tab, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        updateTabBar();
+        return bar;
+    }
+
+    private void updateTabBar() {
+        for (int i = 0; i < tabViews.size(); i++) {
+            TextView tab = tabViews.get(i);
+            boolean selected = i == selectedTab;
+            tab.setTextColor(color(selected ? R.color.accent : R.color.subtext));
+            tab.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tab.setBackground(selected ? rounded(color(R.color.accent_bg), 18) : null);
+        }
     }
 
     /**
@@ -663,12 +803,309 @@ public class MainActivity extends Activity {
             if (vpns.optJSONObject(i).optBoolean("coversUid1000")) vpnBlocksIwlan = true;
         }
 
-        content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan));
-        for (int i = 0; i < subs.length(); i++) {
-            content.addView(buildSimCard(subs.optJSONObject(i)));
+        updateTabBar();
+        if (selectedTab == 0) {
+            content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan));
+            content.addView(buildQuickCard(s, subs));
+            content.addView(buildNetworkCard(s));
+            content.addView(buildVpnCard(s, vpns));
+        } else {
+            int index = selectedTab - 1;
+            if (index < subs.length() && subs.optJSONObject(index) != null) {
+                content.addView(buildSimCard(subs.optJSONObject(index)));
+            } else {
+                LinearLayout c = card(null);
+                c.addView(text(getString(R.string.sim_empty), 15, R.color.text, false));
+                content.addView(c);
+            }
         }
-        content.addView(buildNetworkCard(s));
-        content.addView(buildVpnCard(s, vpns));
+        if (autoApplyPending && !autoAppliedThisSession) {
+            autoApplyPending = false;
+            autoAppliedThisSession = true;
+            applyLastSettings();
+        }
+    }
+
+    /**
+     * Home tab quick actions: one-tap fix, re-register, TikTok fix (data SIM), iwlan VPN
+     * exclusion, and auto-apply of the last modified settings.
+     */
+    private View buildQuickCard(JSONObject s, JSONArray subs) {
+        LinearLayout c = card(getString(R.string.quick_title));
+        c.addView(button(getString(R.string.fix_all), true, () -> run(svc -> svc.fixAll())));
+        c.addView(button(getString(R.string.kick), false, () -> run(IPrivService::kickIwlan)));
+        c.addView(divider());
+
+        JSONObject dataSim = null;
+        for (int i = 0; i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o != null && o.optBoolean("isDefaultData")) dataSim = o;
+        }
+        if (dataSim == null && subs.length() > 0) dataSim = subs.optJSONObject(0);
+        if (dataSim != null) {
+            int sub = dataSim.optInt("subId");
+            JSONObject feats = dataSim.optJSONObject("features");
+            boolean tiktokOn = feats != null && feats.optBoolean("tiktokFix");
+            c.addView(switchRow(getString(R.string.feat_tiktokFix),
+                    getString(R.string.tiktok_home_hint, dataSim.optString("name")),
+                    tiktokOn, (svc, on) -> svc.setImsFeature(sub, "tiktokFix", on),
+                    on -> recordFeature(sub, "tiktokFix", on)));
+        }
+        c.addView(switchRow(getString(R.string.iwlan_excluded),
+                getString(R.string.iwlan_excluded_hint),
+                s.optBoolean("vpnByGoogleExcludesIwlan"),
+                (svc, on) -> svc.setIwlanExcluded(on),
+                on -> recordGlobal("iwlanExcluded", on)));
+        c.addView(divider());
+        c.addView(switchRowLocal(getString(R.string.auto_apply),
+                getString(R.string.auto_apply_hint),
+                prefs().getBoolean("autoApply", false), on -> {
+                    prefs().edit().putBoolean("autoApply", on).apply();
+                    if (on) {
+                        if (lastStatusJson != null) snapshotCurrent(lastStatusJson);
+                        autoAppliedThisSession = true;
+                        applyLastSettings();
+                    }
+                }));
+        c.addView(button(getString(R.string.auto_apply_now), false, () -> {
+            if (!prefs().contains("lastSettings") && lastStatusJson != null) {
+                snapshotCurrent(lastStatusJson);
+            }
+            applyLastSettings();
+        }));
+        return c;
+    }
+
+    // ---- last-settings snapshot / auto-apply ----
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("settings", MODE_PRIVATE);
+    }
+
+    private JSONObject loadLastSettings() {
+        try {
+            return new JSONObject(prefs().getString("lastSettings", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private void saveLastSettings(JSONObject last) {
+        prefs().edit().putString("lastSettings", last.toString()).apply();
+    }
+
+    private String slotOf(int subId) {
+        JSONArray subs = lastStatusJson == null ? null : lastStatusJson.optJSONArray("subs");
+        for (int i = 0; subs != null && i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o != null && o.optInt("subId") == subId) return o.optString("slot", "");
+        }
+        return "";
+    }
+
+    private JSONObject lastSimEntry(JSONObject last, int subId) throws Exception {
+        JSONObject subs = last.optJSONObject("subs");
+        if (subs == null) {
+            subs = new JSONObject();
+            last.put("subs", subs);
+        }
+        JSONObject entry = subs.optJSONObject(String.valueOf(subId));
+        if (entry == null) {
+            entry = new JSONObject();
+            subs.put(String.valueOf(subId), entry);
+        }
+        String slot = slotOf(subId);
+        if (!slot.isEmpty()) entry.put("slot", slot);
+        return entry;
+    }
+
+    /** Records one user change so auto-apply can replay the last modified settings. */
+    private void recordSimField(int subId, String field, boolean on) {
+        try {
+            JSONObject last = loadLastSettings();
+            lastSimEntry(last, subId).put(field, on);
+            saveLastSettings(last);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void recordFeature(int subId, String featureId, boolean on) {
+        try {
+            JSONObject last = loadLastSettings();
+            JSONObject entry = lastSimEntry(last, subId);
+            JSONObject feats = entry.optJSONObject("features");
+            if (feats == null) {
+                feats = new JSONObject();
+                entry.put("features", feats);
+            }
+            feats.put(featureId, on);
+            saveLastSettings(last);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void recordGlobal(String field, boolean on) {
+        try {
+            JSONObject last = loadLastSettings();
+            JSONObject global = last.optJSONObject("global");
+            if (global == null) {
+                global = new JSONObject();
+                last.put("global", global);
+            }
+            global.put(field, on);
+            saveLastSettings(last);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Snapshots the currently effective settings as the baseline for auto-apply. */
+    private void snapshotCurrent(JSONObject s) {
+        try {
+            JSONObject last = new JSONObject();
+            JSONObject global = new JSONObject();
+            global.put("iwlanExcluded", s.optBoolean("vpnByGoogleExcludesIwlan"));
+            global.put("captivePortalFix", s.optBoolean("captivePortalFix"));
+            last.put("global", global);
+            JSONObject subs = new JSONObject();
+            JSONArray arr = s.optJSONArray("subs");
+            for (int i = 0; arr != null && i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                JSONObject entry = new JSONObject();
+                entry.put("slot", o.optString("slot", ""));
+                if (o.has("crossSim")) entry.put("crossSim", o.optBoolean("crossSim"));
+                if (o.has("autoDataSwitch")) {
+                    entry.put("autoDataSwitch", o.optBoolean("autoDataSwitch"));
+                }
+                if (o.has("wfcEnabled")) entry.put("wfcEnabled", o.optBoolean("wfcEnabled"));
+                if (o.has("wfcRoamingEnabled")) {
+                    entry.put("wfcRoamingEnabled", o.optBoolean("wfcRoamingEnabled"));
+                }
+                JSONObject feats = o.optJSONObject("features");
+                if (feats != null) entry.put("features", new JSONObject(feats.toString()));
+                subs.put(String.valueOf(o.optInt("subId")), entry);
+            }
+            last.put("subs", subs);
+            saveLastSettings(last);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void mergeEvents(JSONArray all, String raw) {
+        try {
+            JSONArray events = new JSONArray(raw);
+            for (int i = 0; i < events.length(); i++) all.put(events.optJSONObject(i));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Replays the last modified settings, skipping values that are already in effect. */
+    private void applyLastSettings() {
+        IPrivService svc = service;
+        if (svc == null) {
+            connectShizuku();
+            return;
+        }
+        JSONObject last = loadLastSettings();
+        if (last.length() == 0) {
+            logView.setText(R.string.log_auto_apply_none);
+            return;
+        }
+        JSONObject status = lastStatusJson;
+        logView.setText(R.string.running);
+        executor.execute(() -> {
+            JSONArray all = new JSONArray();
+            String failure = null;
+            try {
+                JSONArray curSubs = status == null ? null : status.optJSONArray("subs");
+                JSONObject savedSubs = last.optJSONObject("subs");
+                if (savedSubs != null) {
+                    java.util.Iterator<String> keys = savedSubs.keys();
+                    while (keys.hasNext()) {
+                        String savedId = keys.next();
+                        JSONObject entry = savedSubs.optJSONObject(savedId);
+                        if (entry == null) continue;
+                        JSONObject cur = null;
+                        for (int i = 0; curSubs != null && i < curSubs.length(); i++) {
+                            JSONObject o = curSubs.optJSONObject(i);
+                            if (o != null && String.valueOf(o.optInt("subId")).equals(savedId)) {
+                                cur = o;
+                            }
+                        }
+                        if (cur == null) {
+                            String slot = entry.optString("slot", "");
+                            for (int i = 0; curSubs != null && i < curSubs.length(); i++) {
+                                JSONObject o = curSubs.optJSONObject(i);
+                                if (o != null && !slot.isEmpty()
+                                        && slot.equals(o.optString("slot", ""))) {
+                                    cur = o;
+                                }
+                            }
+                        }
+                        if (cur == null) continue;
+                        int sub = cur.optInt("subId");
+                        JSONObject feats = entry.optJSONObject("features");
+                        JSONObject curFeats = cur.optJSONObject("features");
+                        if (feats != null) {
+                            java.util.Iterator<String> fkeys = feats.keys();
+                            while (fkeys.hasNext()) {
+                                String id = fkeys.next();
+                                boolean on = feats.optBoolean(id);
+                                if (curFeats == null || !curFeats.has(id)
+                                        || curFeats.optBoolean(id) != on) {
+                                    mergeEvents(all, svc.setImsFeature(sub, id, on));
+                                }
+                            }
+                        }
+                        if (entry.has("crossSim")
+                                && cur.optBoolean("crossSim") != entry.optBoolean("crossSim")) {
+                            mergeEvents(all, svc.setCrossSim(sub, entry.optBoolean("crossSim")));
+                        }
+                        if (entry.has("autoDataSwitch") && cur.has("autoDataSwitch")
+                                && cur.optBoolean("autoDataSwitch")
+                                        != entry.optBoolean("autoDataSwitch")) {
+                            mergeEvents(all, svc.setAutoDataSwitch(sub,
+                                    entry.optBoolean("autoDataSwitch")));
+                        }
+                        if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
+                                && cur.optBoolean("wfcEnabled") != entry.optBoolean("wfcEnabled")) {
+                            mergeEvents(all, svc.setWfc(sub, entry.optBoolean("wfcEnabled")));
+                        }
+                        if (entry.has("wfcRoamingEnabled") && cur.has("wfcRoamingEnabled")
+                                && cur.optBoolean("wfcRoamingEnabled")
+                                        != entry.optBoolean("wfcRoamingEnabled")) {
+                            mergeEvents(all, svc.setWfcRoaming(sub,
+                                    entry.optBoolean("wfcRoamingEnabled")));
+                        }
+                    }
+                }
+                JSONObject global = last.optJSONObject("global");
+                if (global != null) {
+                    if (global.has("captivePortalFix") && status != null
+                            && status.optBoolean("captivePortalFix")
+                                    != global.optBoolean("captivePortalFix")) {
+                        mergeEvents(all, svc.setCaptivePortalFix(
+                                global.optBoolean("captivePortalFix")));
+                    }
+                    if (global.has("iwlanExcluded") && status != null
+                            && status.optBoolean("vpnByGoogleExcludesIwlan")
+                                    != global.optBoolean("iwlanExcluded")) {
+                        mergeEvents(all, svc.setIwlanExcluded(
+                                global.optBoolean("iwlanExcluded")));
+                    }
+                }
+            } catch (Exception e) {
+                failure = e.toString();
+            }
+            String log = failure != null ? getString(R.string.failed, failure)
+                    : all.length() == 0 ? getString(R.string.log_auto_apply_done)
+                    : formatEvents(all);
+            main.post(() -> {
+                logView.setText(log);
+                lastStatus = null;
+                refresh();
+            });
+        });
     }
 
     private View buildBanner(JSONObject target, String dataSimName, boolean vpnBlocksIwlan) {
@@ -737,8 +1174,6 @@ public class MainActivity extends Activity {
             t.setPadding(0, dp(4), 0, 0);
             c.addView(t);
         }
-        c.addView(button(getString(R.string.fix_all), true, () -> run(svc -> svc.fixAll())));
-        c.addView(button(getString(R.string.kick), false, () -> run(IPrivService::kickIwlan)));
         return c;
     }
 
@@ -749,39 +1184,49 @@ public class MainActivity extends Activity {
         TextView meta = text(getString(R.string.sim_meta, sub, o.optString("slot")), 12, R.color.subtext, false);
         meta.setPadding(0, 0, 0, dp(6));
         c.addView(meta);
-        if (o.has("error")) c.addView(text(getString(R.string.error, o.optString("error")), 13, R.color.bad, false));
-
         c.addView(sectionHeader(getString(R.string.section_calling)));
         if (!isData) {
             c.addView(switchRow(getString(R.string.auto_switch), getString(R.string.auto_switch_hint),
-                    o.optBoolean("autoDataSwitch"), (svc, on) -> svc.setAutoDataSwitch(sub, on)));
+                    o.optBoolean("autoDataSwitch"), (svc, on) -> svc.setAutoDataSwitch(sub, on),
+                    on -> recordSimField(sub, "autoDataSwitch", on)));
         }
         c.addView(switchRow(getString(R.string.cross_sim), null,
-                o.optBoolean("crossSim"), (svc, on) -> svc.setCrossSim(sub, on)));
+                o.optBoolean("crossSim"), (svc, on) -> svc.setCrossSim(sub, on),
+                on -> recordSimField(sub, "crossSim", on)));
         if (!isData && o.has("wfcEnabled")) {
             c.addView(switchRow(getString(R.string.wfc), getString(R.string.wfc_hint),
-                    o.optBoolean("wfcEnabled"), (svc, on) -> svc.setWfc(sub, on)));
+                    o.optBoolean("wfcEnabled"), (svc, on) -> svc.setWfc(sub, on),
+                    on -> recordSimField(sub, "wfcEnabled", on)));
             c.addView(switchRow(getString(R.string.wfc_roaming),
                     getString(R.string.wfc_roaming_hint),
                     o.optBoolean("wfcRoamingEnabled"),
-                    (svc, on) -> svc.setWfcRoaming(sub, on)));
+                    (svc, on) -> svc.setWfcRoaming(sub, on),
+                    on -> recordSimField(sub, "wfcRoamingEnabled", on)));
         }
         JSONObject feats = o.optJSONObject("features");
         if (feats != null) {
             c.addView(sectionHeader(getString(R.string.section_ims)));
             String eff = o.optString("effectiveFeatures", "");
             if (!eff.isEmpty()) {
-                TextView e = text(getString(R.string.effective_features, eff),
-                        12, R.color.subtext, false);
+                List<String> names = new ArrayList<>();
+                for (String id : eff.split(" · ")) names.add(featureShortLabel(id.trim()));
+                String label = getString(R.string.effective_label);
+                SpannableString line = new SpannableString(
+                        label + String.join(" · ", names));
+                line.setSpan(new ForegroundColorSpan(color(R.color.ok)),
+                        label.length(), line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                line.setSpan(new StyleSpan(Typeface.BOLD),
+                        label.length(), line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                TextView e = text(line, 12, R.color.subtext, false);
                 e.setPadding(0, dp(2), 0, dp(4));
                 c.addView(e);
             }
             for (ImsFeatures.Feature f : ImsFeatures.ALL) {
                 if (!feats.has(f.id)) continue;
-                String hint = f.id.equals("tiktokFix")
-                        ? getString(R.string.feat_tiktokFix_hint) : null;
-                c.addView(switchRow(featureLabel(f.id), hint, feats.optBoolean(f.id),
-                        (svc, on) -> svc.setImsFeature(sub, f.id, on)));
+                c.addView(switchRow(featureLabel(f.id), featureHint(f.id),
+                        feats.optBoolean(f.id),
+                        (svc, on) -> svc.setImsFeature(sub, f.id, on),
+                        on -> recordFeature(sub, f.id, on)));
             }
             c.addView(button(getString(R.string.reset_features), false,
                     () -> run(svc -> svc.resetImsFeatures(sub))));
@@ -805,10 +1250,6 @@ public class MainActivity extends Activity {
                             : serving + (abroad ? " · " + getString(R.string.roaming) : ""),
                     !abroad));
         }
-        if (o.has("wfcError")) {
-            c.addView(text(getString(R.string.error, o.optString("wfcError")),
-                    13, R.color.bad, false));
-        }
         int tech = o.optInt("imsTech", -1);
         boolean reg = o.optBoolean("imsRegistered");
         c.addView(statusRow(getString(R.string.ims), reg ? imsTech(tech) : getString(R.string.tech_none), reg));
@@ -828,7 +1269,8 @@ public class MainActivity extends Activity {
         c.addView(switchRow(getString(R.string.captive_portal_fix),
                 getString(R.string.captive_portal_fix_hint),
                 s.optBoolean("captivePortalFix"),
-                (svc, on) -> svc.setCaptivePortalFix(on)));
+                (svc, on) -> svc.setCaptivePortalFix(on),
+                on -> recordGlobal("captivePortalFix", on)));
         return c;
     }
 
@@ -850,11 +1292,8 @@ public class MainActivity extends Activity {
         TextView sub = text(getString(R.string.vpn_by_google_list), 15, R.color.text, true);
         c.addView(sub);
         if (s.has("vpnExclusionError")) {
-            c.addView(text(getString(R.string.error, s.optString("vpnExclusionError")), 13, R.color.bad, false));
             return c;
         }
-        c.addView(switchRow(getString(R.string.iwlan_excluded), getString(R.string.iwlan_excluded_hint),
-                s.optBoolean("vpnByGoogleExcludesIwlan"), (svc, on) -> svc.setIwlanExcluded(on)));
 
         TextView carrierHint = text(getString(R.string.carrier_list_hint), 12, R.color.subtext, false);
         carrierHint.setPadding(0, dp(8), 0, 0);

@@ -113,7 +113,7 @@
     <string name="section_calling">Calling</string>
     <string name="section_ims">IMS features</string>
     <string name="section_network">Network &amp; display</string>
-    <string name="effective_features">Active: %1$s</string>
+    <string name="effective_label">Active: </string>
     <string name="reset_features">Reset IMS features to carrier defaults</string>
     <string name="feat_volte">VoLTE (4G calling)</string>
     <string name="feat_vowifi">VoWiFi (carrier Wi-Fi Calling)</string>
@@ -122,8 +122,8 @@
     <string name="feat_ut">UT (call settings over IMS)</string>
     <string name="feat_crossSimCarrier">Carrier allows cross-SIM</string>
     <string name="feat_wfcRoamingCarrier">Wi-Fi Calling roaming (carrier)</string>
-    <string name="feat_ussdIms">USSD over IMS</string>
-    <string name="feat_nrSa">5G NSA/SA</string>
+    <string name="feat_ussdIms">USSD over IMS (USSD codes over IMS)</string>
+    <string name="feat_nrSa">5G NSA/SA (5G networking modes)</string>
     <string name="feat_nrSignalBars">5G signal bars</string>
     <string name="feat_ltePlus">LTE+ icon</string>
     <string name="feat_apnEdit">Allow editing APNs</string>
@@ -137,4 +137,27 @@
     <string name="log_reset_features">%1$s: IMS features reset to carrier defaults</string>
     <string name="log_captive_on">Network validation fix turned on</string>
     <string name="log_captive_off">Network validation fix turned off</string>
+
+    <string name="tab_home">Home</string>
+    <string name="tab_sim">SIM %1$d</string>
+    <string name="sim_empty">No usable SIM in this slot.</string>
+    <string name="quick_title">Quick actions</string>
+    <string name="tiktok_home_hint">Applies to the data SIM %1$s; overrides the SIM country ISO apps read, without changing modem MCC/MNC</string>
+    <string name="auto_apply">Auto-apply</string>
+    <string name="auto_apply_hint">When the app opens, automatically apply all settings from your last changes</string>
+    <string name="auto_apply_now">Apply last settings now</string>
+    <string name="log_auto_apply_none">No saved settings yet. Change a switch first, or turn on Auto-apply.</string>
+    <string name="log_auto_apply_done">Applied your last saved settings.</string>
+    <string name="feat_volte_hint">Call directly on 4G without falling back to 2G/3G</string>
+    <string name="feat_vowifi_hint">Call over IMS on Wi-Fi or via the other SIM\'s data</string>
+    <string name="feat_vonr_hint">Call directly on 5G without falling back to 4G</string>
+    <string name="feat_vilte_hint">Carrier-native video calling, not an app video call</string>
+    <string name="feat_ut_hint">Call forwarding, call waiting and other call settings over IMS</string>
+    <string name="feat_crossSimCarrier_hint">Carrier config allows backup calling (cross-SIM data)</string>
+    <string name="feat_wfcRoamingCarrier_hint">Carrier defaults Wi-Fi Calling on while camped abroad</string>
+    <string name="feat_ussdIms_hint">Balance checks, *#06# and other USSD codes over IMS, no 2G/3G circuit switching</string>
+    <string name="feat_nrSa_hint">Allow 5G non-standalone (NSA) and standalone (SA)</string>
+    <string name="feat_nrSignalBars_hint">Show 5G NR signal bars in the status bar</string>
+    <string name="feat_ltePlus_hint">Show the LTE+ icon on 4G in the status bar</string>
+    <string name="feat_apnEdit_hint">Allow adding and editing APN access points manually</string>
 </resources>
