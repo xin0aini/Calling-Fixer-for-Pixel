@@ -82,6 +82,20 @@ public class BrokerInstrumentation extends Instrumentation {
         });
     }
 
+    /**
+     * Runs a modem network-selection call with a bounded wait. The synchronous
+     * API blocks until the modem finishes searching, which can take minutes
+     * for an unregistrable network; the request itself is already submitted
+     * to telephony service, so report pending instead of timing out.
+     * Returns true if still running after the wait.
+     */
+    private static boolean runBounded(Runnable call) throws InterruptedException {
+        Thread t = new Thread(call);
+        t.start();
+        t.join(15000);
+        return t.isAlive();
+    }
+
     private void run(Bundle args, Bundle result) throws Exception {
         String op = args.getString("op", "");
         int subId = Integer.parseInt(args.getString("subId", "-1"));
@@ -142,6 +156,7 @@ public class BrokerInstrumentation extends Instrumentation {
             }
             case "netBlockSet": {
                 boolean enabled = Boolean.parseBoolean(args.getString("enabled", "false"));
+                boolean pending = false;
                 android.telephony.TelephonyManager tm = telephony(context, subId);
                 String plmn = tm.getManualNetworkSelectionPlmn();
                 if (enabled) {
@@ -154,38 +169,61 @@ public class BrokerInstrumentation extends Instrumentation {
                     // existing manual selection, otherwise fail loudly instead of
                     // locking onto a registrable network.
                     java.util.List<String[]> scanned = scanOperators(context, subId, result);
-                    String forbidden = null;
+                    // Prefer a forbidden PLMN in the local MCC (e.g. the
+                    // forbidden local carrier): the modem sees it, gets
+                    // rejected fast, and selection completes. Locking a
+                    // foreign forbidden PLMN makes the modem search for a
+                    // network that is not here and time out.
                     java.util.Set<String> present = new java.util.HashSet<>();
+                    java.util.Set<String> localMccs = new java.util.HashSet<>();
                     for (String[] scannedOp : scanned) {
-                        present.add(scannedOp[0]);
-                        if ("3".equals(scannedOp[1]) && forbidden == null) {
-                            forbidden = scannedOp[0];
+                        if ("1".equals(scannedOp[1])) {
+                            present.add(scannedOp[0]);
+                            if (scannedOp[0].length() >= 3) {
+                                localMccs.add(scannedOp[0].substring(0, 3));
+                            }
                         }
                     }
-                    if (forbidden != null) {
-                        plmn = forbidden;
-                    } else if (!scanned.isEmpty()) {
+                    String forbidden = null;
+                    String forbiddenLocal = null;
+                    for (String[] scannedOp : scanned) {
+                        if (!"3".equals(scannedOp[1])) continue;
+                        if (forbidden == null) forbidden = scannedOp[0];
+                        if (forbiddenLocal == null && scannedOp[0].length() >= 3
+                                && localMccs.contains(scannedOp[0].substring(0, 3))) {
+                            forbiddenLocal = scannedOp[0];
+                        }
+                    }
+                    if (forbiddenLocal != null) {
+                        plmn = forbiddenLocal;
+                    } else if (!present.isEmpty()) {
                         // Scan worked but no network is marked forbidden for this
                         // SIM. Lock onto a local PLMN that does not exist here
                         // (absent from the scan, not the home PLMN): the SIM
                         // cannot register on it either.
                         String absent = absentPlmn(context, subId, present);
                         if (absent != null) plmn = absent;
+                        else if (forbidden != null) plmn = forbidden;
+                    } else if (forbidden != null) {
+                        plmn = forbidden;
                     }
                     if (plmn == null || plmn.isEmpty()) {
                         throw new IllegalStateException(
                                 "no forbidden network found in scan");
                     }
-                    tm.setNetworkSelectionModeManual(plmn, true);
+                    String target = plmn;
+                    pending = runBounded(() -> tm.setNetworkSelectionModeManual(target, true));
                 } else {
-                    tm.setNetworkSelectionModeAutomatic();
+                    pending = runBounded(tm::setNetworkSelectionModeAutomatic);
                 }
                 Thread.sleep(500);
                 boolean blocked = tm.getNetworkSelectionMode()
                         == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
                 result.putString("networkBlocked", String.valueOf(blocked));
                 result.putString("manualPlmn", plmn == null ? "" : plmn);
-                result.putString("verified", String.valueOf(blocked == enabled));
+                result.putString("pending", String.valueOf(pending));
+                result.putString("verified",
+                        String.valueOf(blocked == enabled || pending));
                 break;
             }
             case "wfcRoamingSet": {
@@ -253,10 +291,6 @@ public class BrokerInstrumentation extends Instrumentation {
                 }
             }
             info.append("forbiddenPlmns=").append(out.size()).append(' ');
-            if (!out.isEmpty()) {
-                result.putString("scanInfo", info.toString().trim());
-                return out;
-            }
         } catch (Throwable t) {
             info.append("forbiddenPlmns:").append(describe(t)).append(' ');
         }

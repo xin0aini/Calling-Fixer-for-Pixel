@@ -1383,7 +1383,7 @@ public class MainActivity extends Activity {
                     o.optBoolean("autoDataSwitch"), (svc, on) -> svc.setAutoDataSwitch(sub, on),
                     on -> recordSimField(sub, "autoDataSwitch", on)));
         }
-        if (!isData && o.has("networkBlocked")) {
+        if (!isData) {
             c.addView(switchRow(getString(R.string.network_block),
                     getString(R.string.network_block_hint),
                     o.optBoolean("networkBlocked"),
