@@ -244,8 +244,10 @@ public class PrivService extends IPrivService.Stub {
                     o.put("wfcMode", (Integer) call(mm, "getVoWiFiModeSetting"));
                     o.put("wfcRoamingMode",
                             (Integer) call(mm, "getVoWiFiRoamingModeSetting"));
-                } catch (Throwable t) {
-                    o.put("wfcError", err(t));
+                } catch (Throwable ignored) {
+                    // Some SIMs (e.g. the data SIM) throw inside ImsManager on current
+                    // builds. The Wi-Fi Calling switches simply stay hidden for that
+                    // SIM; do not surface a raw error in the UI.
                 }
                 JSONObject iw = iwlan.optJSONObject(String.valueOf(sub));
                 if (iw != null) o.put("iwlan", iw);
