@@ -158,15 +158,19 @@ public class BrokerInstrumentation extends Instrumentation {
             throw new IllegalStateException(
                     "network scan found no networks [" + info.toString().trim() + "]");
         }
-        // Forbidden-marked first, then the rest; dedupe.
+        // Intersection first: local scanned networks that the SIM itself
+        // marks forbidden (FPLMN) are known-unconnectable here; lock one
+        // directly. Only when there is no overlap, try the rest one by one.
         java.util.List<String> ordered = new ArrayList<>();
-        for (String want : new String[]{"3", "1", "2"}) {
-            for (String[] c : candidates) {
-                if (want.equals(c[1]) && !ordered.contains(c[0])) ordered.add(c[0]);
-            }
-        }
         for (String[] c : candidates) {
-            if (!ordered.contains(c[0])) ordered.add(c[0]);
+            if ("3".equals(c[1]) && !ordered.contains(c[0])) ordered.add(c[0]);
+        }
+        boolean hasOverlap = !ordered.isEmpty();
+        info.append(hasOverlap ? "overlap=" : "noOverlap ");
+        if (!hasOverlap) {
+            for (String[] c : candidates) {
+                if (!ordered.contains(c[0])) ordered.add(c[0]);
+            }
         }
         info.append("trying=").append(ordered);
         result.putString("scanInfo", info.toString());
