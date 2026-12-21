@@ -1,16 +1,23 @@
 <resources>
-    <color name="bg">#121316</color>
-    <color name="card">#1E1F23</color>
-    <color name="text">#E8EAED</color>
-    <color name="subtext">#9AA0A6</color>
-    <color name="divider">#33353A</color>
-    <color name="ok">#81C995</color>
-    <color name="ok_bg">#1B3324</color>
-    <color name="bad">#F28B82</color>
-    <color name="bad_bg">#3C1F1E</color>
-    <color name="accent">#8AB4F8</color>
-    <color name="accent_bg">#1F2A3D</color>
-    <color name="ok_track">#2F5E3D</color>
-    <color name="switch_thumb_off">#9AA0A6</color>
-    <color name="switch_track_off">#5F6368</color>
+    <!-- Dark aurora: deep blue-black bg, lifted cards, softened aurora accents.
+         Text >=4.5:1 on card (text 13.8:1, subtext 7.4:1). -->
+    <color name="bg">#0B1017</color>
+    <color name="card">#161E29</color>
+    <color name="text">#E9EEF5</color>
+    <color name="subtext">#A8B3C2</color>
+    <color name="divider">#263242</color>
+    <color name="ok">#7FD6A4</color>
+    <color name="ok_bg">#173325</color>
+    <color name="bad">#F2A49E</color>
+    <color name="bad_bg">#3A2226</color>
+    <color name="accent">#9CC2FF</color>
+    <color name="accent_bg">#1D2C47</color>
+    <color name="aurora_a">#1D4E6B</color>
+    <color name="aurora_b">#2E3A6E</color>
+    <color name="aurora_c">#14532D</color>
+    <color name="warn">#F2C572</color>
+    <color name="warn_bg">#3A2E14</color>
+    <color name="ok_track">#2F6B45</color>
+    <color name="switch_thumb_off">#C7D0DB</color>
+    <color name="switch_track_off">#4A5868</color>
 </resources>

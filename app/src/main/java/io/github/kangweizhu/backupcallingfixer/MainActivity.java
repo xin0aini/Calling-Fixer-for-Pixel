@@ -4,6 +4,8 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.LocaleManager;
 import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -53,6 +55,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private LinearLayout content;
+    private LinearLayout shizukuCard;
     private TextView logView;
     private String carrierCsv = "";
     private IPrivService service;
@@ -72,6 +75,7 @@ public class MainActivity extends Activity {
         public void onServiceConnected(ComponentName name, IBinder binder) {
             if (binder == null || !binder.pingBinder()) return;
             service = IPrivService.Stub.asInterface(binder);
+            updateShizukuCard();
             refresh();
         }
 
@@ -85,6 +89,7 @@ public class MainActivity extends Activity {
     private final Shizuku.OnBinderReceivedListener binderReceived = this::connectShizuku;
     private final Shizuku.OnRequestPermissionResultListener permissionResult =
             (requestCode, grantResult) -> {
+                updateShizukuCard();
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
                     connectShizuku();
                 } else {
@@ -114,6 +119,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        updateShizukuCard();
+        if (service == null) connectShizuku();
         main.post(poll);
     }
 
@@ -139,7 +146,19 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
+
+    private boolean shizukuInstalled() {
+        try {
+            getPackageManager().getPackageInfo(SHIZUKU_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     private void connectShizuku() {
+        updateShizukuCard();
         if (!Shizuku.pingBinder()) {
             showMessage(getString(R.string.shizuku_not_running));
             return;
@@ -153,6 +172,57 @@ public class MainActivity extends Activity {
             return;
         }
         Shizuku.bindUserService(serviceArgs, connection);
+    }
+
+    /** Four-state Shizuku activation card, always visible at the top. */
+    private void updateShizukuCard() {
+        if (shizukuCard == null) return;
+        main.post(() -> {
+            shizukuCard.removeAllViews();
+            boolean installed = shizukuInstalled();
+            boolean running = installed && Shizuku.pingBinder();
+            boolean granted = running
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+            boolean ready = granted && service != null;
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(text(getString(R.string.shizuku_title), 16, R.color.text, true),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            int stateRes = !installed ? R.string.shizuku_state_missing
+                    : !running ? R.string.shizuku_state_stopped
+                    : !granted ? R.string.shizuku_state_unauthorized
+                    : R.string.shizuku_state_ready;
+            head.addView(badge(getString(stateRes), ready || granted));
+            shizukuCard.addView(head);
+            int hintRes = !installed ? R.string.shizuku_hint_missing
+                    : !running ? R.string.shizuku_hint_stopped
+                    : !granted ? R.string.shizuku_hint_unauthorized
+                    : R.string.shizuku_hint_ready;
+            TextView hint = text(getString(hintRes), 13, R.color.subtext, false);
+            hint.setPadding(0, dp(4), 0, 0);
+            shizukuCard.addView(hint);
+            if (!installed) {
+                shizukuCard.addView(button(getString(R.string.shizuku_install), true, () -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("market://details?id=" + SHIZUKU_PACKAGE)));
+                    } catch (Exception e) {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                                "https://play.google.com/store/apps/details?id="
+                                        + SHIZUKU_PACKAGE)));
+                    }
+                }));
+            } else if (!running) {
+                shizukuCard.addView(button(getString(R.string.shizuku_open), true, () -> {
+                    Intent launch = getPackageManager()
+                            .getLaunchIntentForPackage(SHIZUKU_PACKAGE);
+                    if (launch != null) startActivity(launch);
+                }));
+            } else if (!granted) {
+                shizukuCard.addView(button(getString(R.string.shizuku_grant), true,
+                        () -> Shizuku.requestPermission(SHIZUKU_REQUEST)));
+            }
+        });
     }
 
     // ---- service calls ----
@@ -251,6 +321,30 @@ public class MainActivity extends Activity {
                     }
                     break;
                 }
+                case "imsFeature": {
+                    String sim = simName(e.optInt("subId"));
+                    String feat = featureLabel(e.optString("feature"));
+                    boolean on = e.optBoolean("enabled");
+                    if (error != null) {
+                        line = getString(R.string.log_setting_failed, sim, error);
+                    } else if (!e.optBoolean("verified", true)) {
+                        line = getString(R.string.log_feature_unverified, sim, feat);
+                    } else {
+                        line = getString(on ? R.string.log_feature_on
+                                : R.string.log_feature_off, sim, feat);
+                    }
+                    break;
+                }
+                case "resetImsFeatures":
+                    line = error != null
+                            ? getString(R.string.log_setting_failed,
+                                    simName(e.optInt("subId")), error)
+                            : getString(R.string.log_reset_features, simName(e.optInt("subId")));
+                    break;
+                case "captivePortalFix":
+                    line = getString(e.optBoolean("enabled")
+                            ? R.string.log_captive_on : R.string.log_captive_off);
+                    break;
                 case "readSims":
                     line = getString(R.string.log_read_sims_failed, error);
                     break;
@@ -308,6 +402,16 @@ public class MainActivity extends Activity {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(dp(radiusDp));
+        d.setStroke(dp(1), color(R.color.divider));
+        return d;
+    }
+
+    /** Aurora gradient used sparingly on the status banner (liquid-glass accent). */
+    private GradientDrawable aurora(float radiusDp) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {color(R.color.aurora_a), color(R.color.aurora_b),
+                        color(R.color.aurora_c)});
+        d.setCornerRadius(dp(radiusDp));
         return d;
     }
 
@@ -323,8 +427,8 @@ public class MainActivity extends Activity {
     private LinearLayout card(String title) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(rounded(color(R.color.card), 16));
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(rounded(color(R.color.card), 20));
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
@@ -358,11 +462,12 @@ public class MainActivity extends Activity {
     private View switchRow(String label, String hint, boolean checked, SwitchAction action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, dp(4));
+        row.setPadding(0, dp(6), 0, dp(6));
+        row.setMinimumHeight(dp(48));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(label, 14, R.color.text, false));
-        if (hint != null) labels.addView(text(hint, 12, R.color.subtext, false));
+        labels.addView(text(label, 15, R.color.text, false));
+        if (hint != null) labels.addView(text(hint, 13, R.color.subtext, false));
         row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Switch sw = new Switch(this);
         int[][] states = {{android.R.attr.state_checked}, {}};
@@ -388,7 +493,7 @@ public class MainActivity extends Activity {
         b.setBackground(rounded(primary ? color(R.color.accent) : color(R.color.accent_bg), 20));
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
         return b;
@@ -405,6 +510,33 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    private View sectionHeader(String title) {
+        TextView t = text(title.toUpperCase(), 12, R.color.accent, true);
+        t.setPadding(0, dp(12), 0, dp(2));
+        return t;
+    }
+
+    private String featureLabel(String id) {
+        int res;
+        switch (id) {
+            case "volte": res = R.string.feat_volte; break;
+            case "vowifi": res = R.string.feat_vowifi; break;
+            case "vonr": res = R.string.feat_vonr; break;
+            case "vilte": res = R.string.feat_vilte; break;
+            case "ut": res = R.string.feat_ut; break;
+            case "crossSimCarrier": res = R.string.feat_crossSimCarrier; break;
+            case "wfcRoamingCarrier": res = R.string.feat_wfcRoamingCarrier; break;
+            case "ussdIms": res = R.string.feat_ussdIms; break;
+            case "nrSa": res = R.string.feat_nrSa; break;
+            case "nrSignalBars": res = R.string.feat_nrSignalBars; break;
+            case "ltePlus": res = R.string.feat_ltePlus; break;
+            case "apnEdit": res = R.string.feat_apnEdit; break;
+            case "tiktokFix": res = R.string.feat_tiktokFix; break;
+            default: return id;
+        }
+        return getString(res);
+    }
+
     // ---- layout ----
 
     private View buildShell() {
@@ -415,20 +547,28 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), dp(8), 0, dp(12));
-        header.addView(text(getString(R.string.app_name), 22, R.color.text, true),
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.addView(text(getString(R.string.app_name), 26, R.color.text, true));
+        titles.addView(text(getString(R.string.app_subtitle), 13, R.color.subtext, false));
+        header.addView(titles,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             TextView language = text(getString(R.string.language), 14, R.color.accent, true);
-            language.setPadding(dp(12), dp(8), dp(12), dp(8));
+            language.setPadding(dp(12), dp(12), dp(12), dp(12));
+            language.setMinHeight(dp(48));
             language.setOnClickListener(this::showLanguageMenu);
             header.addView(language);
         }
         TextView refresh = text(getString(R.string.refresh), 14, R.color.accent, true);
-        refresh.setPadding(dp(12), dp(8), dp(4), dp(8));
+        refresh.setPadding(dp(12), dp(12), dp(4), dp(12));
+        refresh.setMinHeight(dp(48));
         refresh.setOnClickListener(v -> refresh());
         header.addView(refresh);
         root.addView(header);
 
+        shizukuCard = card(null);
+        root.addView(shizukuCard);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         root.addView(content);
@@ -527,6 +667,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < subs.length(); i++) {
             content.addView(buildSimCard(subs.optJSONObject(i)));
         }
+        content.addView(buildNetworkCard(s));
         content.addView(buildVpnCard(s, vpns));
     }
 
@@ -535,7 +676,7 @@ public class MainActivity extends Activity {
         boolean ok = target != null && target.optBoolean("imsRegistered") && (tech == 1 || tech == 2);
 
         LinearLayout c = card(null);
-        c.setBackground(rounded(color(ok ? R.color.ok_bg : R.color.bad_bg), 16));
+        c.setBackground(ok ? aurora(20) : rounded(color(R.color.bad_bg), 20));
         if (target == null) {
             c.addView(text("✗  " + getString(R.string.banner_no_sim), 16, R.color.bad, true));
             return c;
@@ -610,6 +751,7 @@ public class MainActivity extends Activity {
         c.addView(meta);
         if (o.has("error")) c.addView(text(getString(R.string.error, o.optString("error")), 13, R.color.bad, false));
 
+        c.addView(sectionHeader(getString(R.string.section_calling)));
         if (!isData) {
             c.addView(switchRow(getString(R.string.auto_switch), getString(R.string.auto_switch_hint),
                     o.optBoolean("autoDataSwitch"), (svc, on) -> svc.setAutoDataSwitch(sub, on)));
@@ -623,6 +765,26 @@ public class MainActivity extends Activity {
                     getString(R.string.wfc_roaming_hint),
                     o.optBoolean("wfcRoamingEnabled"),
                     (svc, on) -> svc.setWfcRoaming(sub, on)));
+        }
+        JSONObject feats = o.optJSONObject("features");
+        if (feats != null) {
+            c.addView(sectionHeader(getString(R.string.section_ims)));
+            String eff = o.optString("effectiveFeatures", "");
+            if (!eff.isEmpty()) {
+                TextView e = text(getString(R.string.effective_features, eff),
+                        12, R.color.subtext, false);
+                e.setPadding(0, dp(2), 0, dp(4));
+                c.addView(e);
+            }
+            for (ImsFeatures.Feature f : ImsFeatures.ALL) {
+                if (!feats.has(f.id)) continue;
+                String hint = f.id.equals("tiktokFix")
+                        ? getString(R.string.feat_tiktokFix_hint) : null;
+                c.addView(switchRow(featureLabel(f.id), hint, feats.optBoolean(f.id),
+                        (svc, on) -> svc.setImsFeature(sub, f.id, on)));
+            }
+            c.addView(button(getString(R.string.reset_features), false,
+                    () -> run(svc -> svc.resetImsFeatures(sub))));
         }
         c.addView(divider());
         if (o.has("crossSimAvailable")) {
@@ -658,6 +820,15 @@ public class MainActivity extends Activity {
             c.addView(statusRow(getString(R.string.iwlan_network), getString(net ? R.string.available : R.string.unavailable), net));
             c.addView(statusRow(getString(R.string.epdg_tunnel), epdg ? getString(R.string.epdg_connected, iw.optString("ikeNetwork")) : getString(R.string.epdg_disconnected), epdg));
         }
+        return c;
+    }
+
+    private View buildNetworkCard(JSONObject s) {
+        LinearLayout c = card(getString(R.string.section_network));
+        c.addView(switchRow(getString(R.string.captive_portal_fix),
+                getString(R.string.captive_portal_fix_hint),
+                s.optBoolean("captivePortalFix"),
+                (svc, on) -> svc.setCaptivePortalFix(on)));
         return c;
     }
 

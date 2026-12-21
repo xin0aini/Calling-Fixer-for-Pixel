@@ -113,3 +113,11 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 <img src="docs/backup-calling-fullscreen.png" width="320" alt="控制中心：没连 Wi-Fi，SIM2 显示 Backup Calling">
 
 没连 Wi-Fi（显示“Networks available”），状态栏里 SIM2 显示 *Backup Calling*（文字在滚动），用的是 SIM1 的 5G。
+
+## 合并的 IMS 功能
+
+每张 SIM 的 CarrierConfig 功能开关（VoLTE、VoWiFi、VoNR、ViLTE、UT、USSD
+over IMS、5G NSA/SA、信号格、LTE+ 图标、APN 编辑）、大陆 SIM 的 TikTok
+无网络修复、网络验证修复，以及原有的跨卡 / iwlan VPN 排除 / Wi-Fi 通话
+地区诊断。架构与上游同步流程见 `docs/ARCHITECTURE.md`、`docs/UPSTREAMS.md`，
+来源声明见 `NOTICE.md`。

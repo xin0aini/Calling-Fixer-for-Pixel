@@ -13,7 +13,9 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +33,12 @@ public class PrivService extends IPrivService.Stub {
     static final int WIFI_MODE_WIFI_PREFERRED = 2;
 
     private static Context cachedContext;
+
+    /**
+     * Desired CarrierConfig feature state per subscription. overrideConfig replaces the
+     * previous override bundle, so every toggle reapplies the complete desired state.
+     */
+    private static final Map<Integer, Map<String, Boolean>> desiredFeatures = new HashMap<>();
 
     public PrivService() {
     }
@@ -204,6 +212,12 @@ public class PrivService extends IPrivService.Stub {
                                 b.getBoolean("editable_wfc_mode_bool"));
                         o.put("editableWfcRoamingMode",
                                 b.getBoolean("editable_wfc_roaming_mode_bool"));
+                        JSONObject feats = new JSONObject();
+                        for (ImsFeatures.Feature f : ImsFeatures.ALL) {
+                            feats.put(f.id, f.isOn(b));
+                        }
+                        o.put("features", feats);
+                        o.put("effectiveFeatures", ImsFeatures.effectiveSummary(b));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -243,6 +257,8 @@ public class PrivService extends IPrivService.Stub {
             Matcher m = Pattern.compile("Active default network: (\\S+)").matcher(conn);
             if (m.find()) s.put("defaultNetwork", m.group(1));
             s.put("vpns", parseVpns(conn));
+            s.put("captivePortalFix", exec(
+                    "settings get global captive_portal_https_url").contains("google.cn"));
 
             try {
                 List<String> excluded = exclusionList();
@@ -512,6 +528,85 @@ public class PrivService extends IPrivService.Stub {
         events.put(wfcRoamingEvent(subId, enabled));
         if (enabled) events.put(kickEvent());
         return events.toString();
+    }
+
+    private static Object carrierConfigLoader() throws Exception {
+        return service("carrier_config", "com.android.internal.telephony.ICarrierConfigLoader");
+    }
+
+    private PersistableBundle effectiveConfig(int subId) throws Exception {
+        return (PersistableBundle) call(carrierConfigLoader(),
+                "getConfigForSubIdWithFeature", subId, CALLING_PACKAGE, null);
+    }
+
+    private JSONObject imsFeatureEvent(int subId, String featureId, boolean enabled) {
+        try {
+            ImsFeatures.Feature feature = ImsFeatures.byId(featureId);
+            if (feature == null) throw new IllegalArgumentException("unknown feature " + featureId);
+            Map<String, Boolean> desired = desiredFeatures.get(subId);
+            if (desired == null) {
+                desired = new HashMap<>();
+                PersistableBundle current = effectiveConfig(subId);
+                for (ImsFeatures.Feature f : ImsFeatures.ALL) {
+                    if (f.isOn(current)) desired.put(f.id, true);
+                }
+                desiredFeatures.put(subId, desired);
+            }
+            desired.put(featureId, enabled);
+            PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+            try {
+                call(carrierConfigLoader(), "overrideConfig", subId, bundle, true);
+            } catch (NoSuchMethodException e) {
+                call(carrierConfigLoader(), "overrideConfig", subId, bundle);
+            }
+            boolean verified = feature.isOn(effectiveConfig(subId)) == enabled;
+            return event("imsFeature", "subId", subId, "feature", featureId,
+                    "enabled", enabled, "verified", verified);
+        } catch (Throwable t) {
+            return event("imsFeature", "subId", subId, "feature", featureId,
+                    "enabled", enabled, "error", err(t));
+        }
+    }
+
+    @Override
+    public String setImsFeature(int subId, String featureId, boolean enabled) {
+        return new JSONArray().put(imsFeatureEvent(subId, featureId, enabled)).toString();
+    }
+
+    @Override
+    public String resetImsFeatures(int subId) {
+        try {
+            desiredFeatures.remove(subId);
+            try {
+                call(carrierConfigLoader(), "overrideConfig", subId, null, true);
+            } catch (NoSuchMethodException e) {
+                call(carrierConfigLoader(), "overrideConfig", subId, null);
+            }
+            return new JSONArray().put(event("resetImsFeatures", "subId", subId)).toString();
+        } catch (Throwable t) {
+            return new JSONArray().put(event("resetImsFeatures", "subId", subId,
+                    "error", err(t))).toString();
+        }
+    }
+
+    /**
+     * Captive-portal validation fix (carrier-ims feature): point Android's connectivity
+     * check at a reachable generate_204 endpoint, or restore the default by deleting the
+     * override. Read back after writing.
+     */
+    @Override
+    public String setCaptivePortalFix(boolean enabled) {
+        if (enabled) {
+            exec("settings put global captive_portal_http_url http://www.google.cn/generate_204");
+            exec("settings put global captive_portal_https_url https://www.google.cn/generate_204");
+        } else {
+            exec("settings delete global captive_portal_http_url");
+            exec("settings delete global captive_portal_https_url");
+        }
+        boolean verified = exec("settings get global captive_portal_https_url")
+                .contains("google.cn") == enabled;
+        return new JSONArray().put(event("captivePortalFix", "enabled", enabled,
+                "verified", verified)).toString();
     }
 
     @Override

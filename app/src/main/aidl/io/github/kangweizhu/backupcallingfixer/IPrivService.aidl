@@ -13,4 +13,7 @@ interface IPrivService {
     String kickIwlan() = 7;
     String setWfc(int subId, boolean enabled) = 8;
     String setWfcRoaming(int subId, boolean enabled) = 9;
+    String setImsFeature(int subId, String featureId, boolean enabled) = 10;
+    String resetImsFeatures(int subId) = 11;
+    String setCaptivePortalFix(boolean enabled) = 12;
 }
