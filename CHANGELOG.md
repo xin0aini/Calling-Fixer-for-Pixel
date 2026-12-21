@@ -6,6 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.22 — 2026-12-22
+
+- Network scan now uses requestNetworkScan (Settings-style);
+  getCellNetworkScanResults does not exist on Android 18 beta.
+  Scanned PLMNs on the SIM forbidden list are tried first;
+  cell-info PLMNs are the fallback candidate source.
+
 ## 0.1.21 — 2026-12-22
 
 - Cached rejected PLMN must match the local MCC or it is

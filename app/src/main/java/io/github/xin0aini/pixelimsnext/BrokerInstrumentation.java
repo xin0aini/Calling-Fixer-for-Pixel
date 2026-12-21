@@ -127,27 +127,34 @@ public class BrokerInstrumentation extends Instrumentation {
 
         java.util.List<String[]> candidates = new ArrayList<>();
         StringBuilder info = new StringBuilder();
-        // Real network scan, like Settings' manual selection list.
+        // Real network scan via requestNetworkScan (the Settings list).
+        // getCellNetworkScanResults does not exist on this build.
         try {
-            Object scan = call(tm, "getCellNetworkScanResults");
-            Object operators = scan == null ? null : call(scan, "getOperators");
-            if (operators instanceof java.util.List) {
-                for (Object op : (java.util.List<?>) operators) {
-                    String numeric = String.valueOf(call(op, "getOperatorNumeric"));
-                    String state = String.valueOf(call(op, "getState"));
-                    if (numeric != null && !numeric.isEmpty()
-                            && !"null".equals(numeric)) {
-                        candidates.add(new String[]{numeric, state});
-                    }
+            java.util.Set<String> scannedPlmns = networkScan(tm);
+            java.util.Set<String> forbiddenPlmns = new java.util.HashSet<>();
+            try {
+                String[] forbidden = tm.getForbiddenPlmns();
+                if (forbidden != null) {
+                    forbiddenPlmns.addAll(java.util.Arrays.asList(forbidden));
                 }
+            } catch (Throwable ignored) {
+            }
+            for (String plmn : scannedPlmns) {
+                candidates.add(new String[]{plmn,
+                        forbiddenPlmns.contains(plmn) ? "3" : "1"});
             }
             info.append("scan=").append(candidates.size()).append(' ');
         } catch (Throwable t) {
             info.append("scan:").append(describe(t)).append(' ');
         }
         if (candidates.isEmpty()) {
-            // Never fall back to the SIM forbidden list: it contains foreign
-            // PLMNs that are not here and lock incorrectly.
+            // Fallback: PLMNs present in cell info across subscriptions.
+            for (String[] op : scanOperators(context, subId, result)) {
+                if ("1".equals(op[1])) candidates.add(op);
+            }
+            info.append("cellInfoCandidates=").append(candidates.size()).append(' ');
+        }
+        if (candidates.isEmpty()) {
             throw new IllegalStateException(
                     "network scan found no networks [" + info.toString().trim() + "]");
         }
@@ -197,6 +204,63 @@ public class BrokerInstrumentation extends Instrumentation {
         return true;
     }
 
+
+
+    /** One-shot network scan; returns PLMNs seen. Blocks up to ~2 minutes. */
+    private java.util.Set<String> networkScan(
+            android.telephony.TelephonyManager tm) throws Exception {
+        java.util.Set<String> plmns =
+                java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        java.util.concurrent.CountDownLatch done =
+                new java.util.concurrent.CountDownLatch(1);
+        android.telephony.RadioAccessSpecifier[] specifiers = {
+                new android.telephony.RadioAccessSpecifier(1, null, null),
+                new android.telephony.RadioAccessSpecifier(2, null, null),
+                new android.telephony.RadioAccessSpecifier(3, null, null),
+                new android.telephony.RadioAccessSpecifier(6, null, null),
+        };
+        android.telephony.NetworkScanRequest request =
+                new android.telephony.NetworkScanRequest(
+                        android.telephony.NetworkScanRequest.SCAN_TYPE_ONE_SHOT,
+                        specifiers, 5, 120, true, 5, null);
+        android.telephony.TelephonyScanManager.NetworkScanCallback callback =
+                new android.telephony.TelephonyScanManager.NetworkScanCallback() {
+                    @Override
+                    public void onResults(
+                            java.util.List<android.telephony.CellInfo> results) {
+                        if (results == null) return;
+                        for (android.telephony.CellInfo cell : results) {
+                            try {
+                                android.telephony.CellIdentity id =
+                                        cell.getCellIdentity();
+                                if (id == null) continue;
+                                String mcc = (String) call(id, "getMccString");
+                                String mnc = (String) call(id, "getMncString");
+                                if (mcc != null && mnc != null) plmns.add(mcc + mnc);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onComplete() {
+                        done.countDown();
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        done.countDown();
+                    }
+                };
+        android.telephony.NetworkScan scan = tm.requestNetworkScan(request,
+                java.util.concurrent.Executors.newSingleThreadExecutor(), callback);
+        done.await(130, java.util.concurrent.TimeUnit.SECONDS);
+        try {
+            if (scan != null) scan.stopScan();
+        } catch (Throwable ignored) {
+        }
+        return plmns;
+    }
 
     private boolean isLocalPlmn(Context context, int subId, String plmn) {
         if (plmn == null || plmn.length() < 3) return false;
