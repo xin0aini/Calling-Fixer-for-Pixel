@@ -6,6 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.21 — 2026-12-22
+
+- Cached rejected PLMN must match the local MCC or it is
+  discarded and rescanned (foreign 313100 looked locked, then
+  reverted to automatic). Candidate observation extended to
+  ~90s. Success log now actually includes scan details.
+
 ## 0.1.20 — 2026-12-22
 
 - Base-station block correctness: candidates come only from the

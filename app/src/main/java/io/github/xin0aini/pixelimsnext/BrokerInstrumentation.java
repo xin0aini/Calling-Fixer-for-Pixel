@@ -113,6 +113,12 @@ public class BrokerInstrumentation extends Instrumentation {
         android.content.SharedPreferences prefs =
                 context.getSharedPreferences("networkBlock", Context.MODE_PRIVATE);
         String cached = prefs.getString(simKey, null);
+        if (cached != null && !isLocalPlmn(context, subId, cached)) {
+            // A cached foreign PLMN can look locked for a while, then
+            // telephony reverts to automatic when the search fails.
+            prefs.edit().remove(simKey).apply();
+            cached = null;
+        }
         if (cached != null && tryCandidate(tm, cached)) {
             result.putString("scanInfo", "cached=" + cached);
             return cached;
@@ -176,10 +182,10 @@ public class BrokerInstrumentation extends Instrumentation {
     private boolean tryCandidate(android.telephony.TelephonyManager tm, String plmn)
             throws Exception {
         runBounded(() -> tm.setNetworkSelectionModeManual(plmn, true));
-        // Observe for a full window: a wrong lock reverts to automatic or
+        // Observe ~90s: a wrong lock can persist tens of seconds before reverting. a wrong lock reverts to automatic or
         // camps within seconds. Only a manual lock that persists with the
         // SIM uncamped counts as rejected. Slow is fine; wrong is not.
-        for (int i = 0; i < 13; i++) {
+        for (int i = 0; i < 45; i++) {
             Thread.sleep(2000);
             boolean manual = tm.getNetworkSelectionMode()
                     == android.telephony.TelephonyManager
@@ -189,6 +195,22 @@ public class BrokerInstrumentation extends Instrumentation {
             if (plmn.equals(tm.getNetworkOperator())) return false;
         }
         return true;
+    }
+
+
+    private boolean isLocalPlmn(Context context, int subId, String plmn) {
+        if (plmn == null || plmn.length() < 3) return false;
+        String mcc = plmn.substring(0, 3);
+        try {
+            for (String[] op : scanOperators(context, subId, new Bundle())) {
+                if ("1".equals(op[1]) && op[0].length() >= 3
+                        && mcc.equals(op[0].substring(0, 3))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static String simKey(Context context, int subId) {

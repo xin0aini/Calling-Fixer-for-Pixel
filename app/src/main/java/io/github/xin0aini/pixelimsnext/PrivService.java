@@ -211,7 +211,7 @@ public class PrivService extends IPrivService.Stub {
         cmd.append(' ').append(BuildConfig.APPLICATION_ID).append("/.BrokerInstrumentation");
         int timeout = 25;
         for (int i = 0; i + 1 < keyValues.length; i += 2) {
-            if ("op".equals(keyValues[i]) && "netBlockSet".equals(keyValues[i + 1])) timeout = 300;
+            if ("op".equals(keyValues[i]) && "netBlockSet".equals(keyValues[i + 1])) timeout = 900;
         }
         String out = execTimeout(cmd.toString(), timeout);
         JSONObject result = new JSONObject();
@@ -634,7 +634,8 @@ public class PrivService extends IPrivService.Stub {
         if (brokerOk(r)) {
             e = event("networkBlock", "subId", subId, "enabled", enabled,
                     "verified", "true".equals(r.optString("verified")),
-                    "plmn", r.optString("manualPlmn"));
+                    "plmn", r.optString("manualPlmn"),
+                    "scanInfo", r.optString("scanInfo"));
         } else {
             e = event("networkBlock", "subId", subId, "enabled", enabled,
                     "error", r.optString("error", "broker failed"),
