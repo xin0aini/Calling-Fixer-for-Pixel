@@ -41,7 +41,16 @@ public class BrokerInstrumentation extends Instrumentation {
         // The broker shares the app process; telephony calls (manual network
         // selection especially) can block for seconds, so never run them on
         // the main thread or the UI ANRs and instrumentation is killed.
-        new Thread(() -> execute(arguments)).start();
+        android.os.HandlerThread worker = new android.os.HandlerThread("broker");
+        worker.start();
+        new android.os.Handler(worker.getLooper()).post(() -> {
+            try {
+                execute(arguments);
+            } catch (Throwable ignored) {
+            } finally {
+                worker.quitSafely();
+            }
+        });
     }
 
     private void execute(Bundle arguments) {
@@ -56,12 +65,21 @@ public class BrokerInstrumentation extends Instrumentation {
             } finally {
                 getUiAutomation().dropShellPermissionIdentity();
             }
-            finish(Activity.RESULT_OK, result);
+            finishOnMain(Activity.RESULT_OK, result);
         } catch (Throwable t) {
             result.putString("ok", "false");
             result.putString("error", describe(t));
-            finish(Activity.RESULT_CANCELED, result);
+            finishOnMain(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void finishOnMain(int code, Bundle result) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                finish(code, result);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private void run(Bundle args, Bundle result) throws Exception {

@@ -6,6 +6,12 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.11 — 2026-12-21
+
+- Broker worker now runs on a HandlerThread with a Looper and
+  finishes instrumentation on the main thread, fixing the
+  0.1.10 crash.
+
 ## 0.1.10 — 2026-12-21
 
 - Broker instrumentation now runs on a worker thread instead of the
