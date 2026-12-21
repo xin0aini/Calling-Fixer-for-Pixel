@@ -140,7 +140,10 @@ public class BrokerInstrumentation extends Instrumentation {
             info.append("scan:").append(describe(t)).append(' ');
         }
         if (candidates.isEmpty()) {
-            candidates.addAll(scanOperators(context, subId, result));
+            // Never fall back to the SIM forbidden list: it contains foreign
+            // PLMNs that are not here and lock incorrectly.
+            throw new IllegalStateException(
+                    "network scan found no networks [" + info.toString().trim() + "]");
         }
         // Forbidden-marked first, then the rest; dedupe.
         java.util.List<String> ordered = new ArrayList<>();
@@ -173,11 +176,19 @@ public class BrokerInstrumentation extends Instrumentation {
     private boolean tryCandidate(android.telephony.TelephonyManager tm, String plmn)
             throws Exception {
         runBounded(() -> tm.setNetworkSelectionModeManual(plmn, true));
-        Thread.sleep(2000);
-        boolean manual = tm.getNetworkSelectionMode()
-                == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
-        String serving = tm.getNetworkOperator();
-        return manual && !plmn.equals(serving);
+        // Observe for a full window: a wrong lock reverts to automatic or
+        // camps within seconds. Only a manual lock that persists with the
+        // SIM uncamped counts as rejected. Slow is fine; wrong is not.
+        for (int i = 0; i < 13; i++) {
+            Thread.sleep(2000);
+            boolean manual = tm.getNetworkSelectionMode()
+                    == android.telephony.TelephonyManager
+                            .NETWORK_SELECTION_MODE_MANUAL;
+            if (!manual) return false;
+            if (!plmn.equals(tm.getManualNetworkSelectionPlmn())) return false;
+            if (plmn.equals(tm.getNetworkOperator())) return false;
+        }
+        return true;
     }
 
     private static String simKey(Context context, int subId) {
