@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private static final String IWLAN = PrivService.IWLAN;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService statusExecutor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private LinearLayout content;
@@ -159,6 +160,7 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         executor.shutdownNow();
+        statusExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -408,7 +410,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         IPrivService s = service;
         if (s == null) return;
-        executor.execute(() -> {
+        statusExecutor.execute(() -> {
             String raw;
             JSONObject status;
             try {

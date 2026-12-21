@@ -209,7 +209,6 @@ public class BrokerInstrumentation extends Instrumentation {
             Context context, int subId, Bundle result) {
         java.util.List<String[]> out = new java.util.ArrayList<>();
         StringBuilder info = new StringBuilder();
-        Object scan = null;
         // SIM forbidden-PLMN list first: no radio scan needed, and it is exactly
         // the "cannot register" set for this card.
         try {
@@ -229,50 +228,27 @@ public class BrokerInstrumentation extends Instrumentation {
         } catch (Throwable t) {
             info.append("forbiddenPlmns:").append(describe(t)).append(' ');
         }
+        // No blocking radio scan here: getCellNetworkScanResults can block for
+        // minutes and wedged the app. Derive present PLMNs from cached cell
+        // info instead; the caller then locks an absent local PLMN.
         try {
-            scan = call(telephony(context, subId), "getCellNetworkScanResults", subId);
-            info.append("tmScan ");
+            java.util.List<android.telephony.CellInfo> cells =
+                    telephony(context, subId).getAllCellInfo();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            if (cells != null) {
+                for (android.telephony.CellInfo cell : cells) {
+                    android.telephony.CellIdentity id = cell.getCellIdentity();
+                    if (id == null) continue;
+                    String mcc = (String) call(id, "getMccString");
+                    String mnc = (String) call(id, "getMncString");
+                    if (mcc == null || mnc == null) continue;
+                    String plmn = mcc + mnc;
+                    if (seen.add(plmn)) out.add(new String[]{plmn, "1"});
+                }
+            }
+            info.append("cellInfo=").append(out.size()).append(' ');
         } catch (Throwable t) {
-            info.append("tmScan:").append(describe(t)).append(' ');
-        }
-        if (scan == null) {
-            try {
-                Class<?> serviceManager = Class.forName("android.os.ServiceManager");
-                Object binder = serviceManager.getMethod("getService", String.class)
-                        .invoke(null, "phone");
-                Class<?> stub = Class.forName(
-                        "com.android.internal.telephony.ITelephony$Stub");
-                Object telephony = stub.getMethod("asInterface", android.os.IBinder.class)
-                        .invoke(null, binder);
-                for (String name : new String[]{"getCellNetworkScanResults"}) {
-                    try {
-                        scan = call(telephony, name, subId);
-                        info.append(name).append(' ');
-                        break;
-                    } catch (Throwable t) {
-                        info.append(name).append(':').append(describe(t)).append(' ');
-                    }
-                }
-            } catch (Throwable t) {
-                info.append("phone:").append(describe(t)).append(' ');
-            }
-        }
-        if (scan != null) {
-            try {
-                java.util.List<?> operators =
-                        (java.util.List<?>) call(scan, "getOperators");
-                if (operators != null) {
-                    for (Object operator : operators) {
-                        String numeric = (String) call(operator, "getOperatorNumeric");
-                        int state = (Integer) call(operator, "getState");
-                        if (numeric != null && !numeric.isEmpty()) {
-                            out.add(new String[]{numeric, String.valueOf(state)});
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                info.append("parse:").append(describe(t)).append(' ');
-            }
+            info.append("cellInfo:").append(describe(t)).append(' ');
         }
         info.append("ops=");
         for (String[] op : out) info.append(op[0]).append(':').append(op[1]).append(',');
