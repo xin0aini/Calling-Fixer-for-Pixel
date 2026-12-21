@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private final java.util.concurrent.atomic.AtomicInteger opsInFlight =
             new java.util.concurrent.atomic.AtomicInteger();
     private TextView logView;
+    private final StringBuilder logBuffer = new StringBuilder();
     private String carrierCsv = "";
     private IPrivService service;
     private boolean resumed;
@@ -258,11 +259,11 @@ public class MainActivity extends Activity {
     private void run(ServiceCall call) {
         IPrivService s = service;
         if (s == null) {
-            logView.setText(R.string.service_not_connected);
+            appendLog(getString(R.string.service_not_connected));
             connectShizuku();
             return;
         }
-        logView.setText(R.string.running);
+        appendLog(getString(R.string.running));
         opsInFlight.incrementAndGet();
         executor.execute(() -> {
             String log;
@@ -274,11 +275,24 @@ public class MainActivity extends Activity {
             String finalLog = log;
             opsInFlight.decrementAndGet();
             main.post(() -> {
-                logView.setText(finalLog);
+                appendLog(finalLog);
                 lastStatus = null;
                 refresh();
             });
         });
+    }
+
+    /** Appends to the log tab; operations never clear previous entries. */
+    private void appendLog(String entry) {
+        if (entry == null || entry.isEmpty()) return;
+        String time = new java.text.SimpleDateFormat("HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date());
+        if (logBuffer.length() > 0) logBuffer.append("\n");
+        logBuffer.append("[").append(time).append("] ").append(entry);
+        if (logBuffer.length() > 30000) {
+            logBuffer.delete(0, logBuffer.length() - 30000);
+        }
+        if (logView != null) logView.setText(logBuffer.toString());
     }
 
     /** Turns the service's JSON events into localized log lines. */
@@ -442,6 +456,13 @@ public class MainActivity extends Activity {
                 // Redrawing rebuilds every view, so skip it when nothing changed or while typing.
                 if (raw.equals(lastStatus) || getCurrentFocus() instanceof EditText
                         || opsInFlight.get() > 0 || settingsRunning) return;
+                if (selectedTab == 3) {
+                    // Don't rebuild the log tab on status polls (scroll jumps);
+                    // keep the status for when the user switches back.
+                    lastStatus = raw;
+                    lastStatusJson = status;
+                    return;
+                }
                 lastStatus = raw;
                 render(status);
             });
@@ -711,12 +732,6 @@ public class MainActivity extends Activity {
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         scrollContent.addView(content);
-        LinearLayout logCard = card(getString(R.string.log_title));
-        logView = text("", 12, R.color.subtext, false);
-        logView.setTypeface(Typeface.MONOSPACE);
-        logView.setTextIsSelectable(true);
-        logCard.addView(logView);
-        scrollContent.addView(logCard);
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(scrollContent);
@@ -744,7 +759,8 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(8);
         bar.setLayoutParams(lp);
         String[] labels = {getString(R.string.tab_home),
-                getString(R.string.tab_sim, 1), getString(R.string.tab_sim, 2)};
+                getString(R.string.tab_sim, 1), getString(R.string.tab_sim, 2),
+                getString(R.string.tab_log)};
         tabViews.clear();
         for (int i = 0; i < labels.length; i++) {
             TextView tab = text(labels[i], 15, R.color.subtext, false);
@@ -856,6 +872,17 @@ public class MainActivity extends Activity {
             content.addView(buildQuickCard(s, subs));
             content.addView(buildNetworkCard(s));
             content.addView(buildVpnCard(s, vpns));
+        } else if (selectedTab == 3) {
+            LinearLayout logCard = card(getString(R.string.log_title));
+            logView = text(logBuffer.toString(), 12, R.color.subtext, false);
+            logView.setTypeface(Typeface.MONOSPACE);
+            logView.setTextIsSelectable(true);
+            logCard.addView(logView);
+            logCard.addView(button(getString(R.string.log_clear), false, () -> {
+                logBuffer.setLength(0);
+                if (logView != null) logView.setText("");
+            }));
+            content.addView(logCard);
         } else {
             int index = selectedTab - 1;
             if (index < subs.length() && subs.optJSONObject(index) != null) {
@@ -1054,7 +1081,7 @@ public class MainActivity extends Activity {
     private void applyLastSettings() {
         JSONObject last = loadLastSettings();
         if (last.length() == 0) {
-            logView.setText(R.string.log_auto_apply_none);
+            appendLog(getString(R.string.log_auto_apply_none));
             return;
         }
         runSettings(last, false, false);
@@ -1072,7 +1099,7 @@ public class MainActivity extends Activity {
             last = loadLastSettings();
         }
         if (last.length() == 0) {
-            logView.setText(R.string.log_auto_apply_none);
+            appendLog(getString(R.string.log_auto_apply_none));
             return;
         }
         // Diff-only: options already in effect are detected from status and
@@ -1211,7 +1238,7 @@ public class MainActivity extends Activity {
         }
         settingsRunning = true;
         JSONObject status = lastStatusJson;
-        logView.setText(R.string.running);
+        appendLog(getString(R.string.running));
         executor.execute(() -> {
             JSONArray all = new JSONArray();
             String failure = null;
@@ -1294,7 +1321,7 @@ public class MainActivity extends Activity {
                     : formatEvents(all);
             main.post(() -> {
                 settingsRunning = false;
-                logView.setText(log);
+                appendLog(log);
                 lastStatus = null;
                 refresh();
             });

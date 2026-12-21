@@ -139,6 +139,8 @@
     <string name="log_captive_off">Network validation fix turned off</string>
 
     <string name="tab_home">Home</string>
+    <string name="tab_log">Log</string>
+    <string name="log_clear">Clear log</string>
     <string name="tab_sim">SIM %1$d</string>
     <string name="sim_empty">No usable SIM in this slot.</string>
     <string name="quick_title">Quick actions</string>
