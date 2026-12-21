@@ -6,6 +6,14 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.10 — 2026-12-21
+
+- Broker instrumentation now runs on a worker thread instead of the
+  app main thread: manual network selection blocked the UI until
+  ANR killed it, so base-station block on/off both failed.
+- Longer broker timeout (60s) for network selection; status redraw
+  no longer resets switches while an operation is running.
+
 ## 0.1.9 — 2026-12-21
 
 - Auto-apply now runs only on the first app open after a reboot

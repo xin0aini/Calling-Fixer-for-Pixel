@@ -68,7 +68,9 @@ public class MainActivity extends Activity {
     private int selectedTab;
     private boolean autoApplyPending;
     private boolean autoAppliedThisSession;
-    private boolean settingsRunning;
+    private volatile boolean settingsRunning;
+    private final java.util.concurrent.atomic.AtomicInteger opsInFlight =
+            new java.util.concurrent.atomic.AtomicInteger();
     private TextView logView;
     private String carrierCsv = "";
     private IPrivService service;
@@ -261,6 +263,7 @@ public class MainActivity extends Activity {
             return;
         }
         logView.setText(R.string.running);
+        opsInFlight.incrementAndGet();
         executor.execute(() -> {
             String log;
             try {
@@ -269,6 +272,7 @@ public class MainActivity extends Activity {
                 log = getString(R.string.failed, e.toString());
             }
             String finalLog = log;
+            opsInFlight.decrementAndGet();
             main.post(() -> {
                 logView.setText(finalLog);
                 lastStatus = null;
@@ -436,7 +440,8 @@ public class MainActivity extends Activity {
             }
             main.post(() -> {
                 // Redrawing rebuilds every view, so skip it when nothing changed or while typing.
-                if (raw.equals(lastStatus) || getCurrentFocus() instanceof EditText) return;
+                if (raw.equals(lastStatus) || getCurrentFocus() instanceof EditText
+                        || opsInFlight.get() > 0 || settingsRunning) return;
                 lastStatus = raw;
                 render(status);
             });
