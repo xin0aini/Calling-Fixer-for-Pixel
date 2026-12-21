@@ -606,10 +606,9 @@ public class PrivService extends IPrivService.Stub {
     public String setNetworkBlock(int subId, boolean enabled) {
         JSONObject r;
         try {
-            r = directNetworkBlock(subId, enabled);
-        } catch (SecurityException | NullPointerException directFailure) {
-            // Shell process lacks TelephonyServiceRegisterer (NPE) or the
-            // permission; the app-process broker has both.
+            // Always the app-process broker: it scans, tries candidates and
+            // caches the rejected PLMN per SIM. The shell direct path used
+            // stale selection logic and locked wrong networks.
             r = brokerCall("op", "netBlockSet", "subId", String.valueOf(subId),
                     "enabled", String.valueOf(enabled));
         } catch (Throwable t) {

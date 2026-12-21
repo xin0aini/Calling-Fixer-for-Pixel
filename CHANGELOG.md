@@ -6,6 +6,15 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.20 — 2026-12-22
+
+- Base-station block correctness: candidates come only from the
+  real network scan (no SIM forbidden-list fallback, which locked
+  foreign PLMN 313100); each candidate is observed for ~26s and
+  counts as rejected only if manual mode persists with the SIM
+  uncamped. Network block always runs in the broker (stale shell
+  direct path removed). Success log includes scan details.
+
 ## 0.1.19 — 2026-12-22
 
 - Base-station block redesigned per SIM: scan available networks

@@ -325,6 +325,8 @@ public class MainActivity extends Activity {
                     } else {
                         line = on ? getString(R.string.log_network_block_on, sim,
                                         e.optString("plmn"))
+                                        + (e.has("scanInfo")
+                                                ? " [" + e.optString("scanInfo") + "]" : "")
                                 : getString(R.string.log_network_block_off, sim);
                     }
                     break;
