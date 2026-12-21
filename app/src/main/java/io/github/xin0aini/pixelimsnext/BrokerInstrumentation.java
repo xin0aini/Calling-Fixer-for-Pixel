@@ -113,12 +113,20 @@ public class BrokerInstrumentation extends Instrumentation {
                 android.telephony.TelephonyManager tm = telephony(context, subId);
                 String plmn = tm.getManualNetworkSelectionPlmn();
                 if (enabled) {
-                    // Lock onto a network this SIM cannot register on (forbidden
-                    // PLMN), so it never camps on a roaming base station and calls
-                    // must go over cross-SIM / Wi-Fi Calling. Keep the PLMN the
-                    // user already picked manually; default to China Broadnet,
-                    // forbidden for the RedPocket/AT&T roaming profile.
-                    if (plmn == null || plmn.isEmpty()) plmn = "46015";
+                    // Auto-detect a network this SIM cannot register on (forbidden
+                    // PLMN in the available-networks scan, the same list system
+                    // Settings shows) and lock onto it, so the SIM never camps on
+                    // a roaming base station and calls must go over cross-SIM /
+                    // Wi-Fi Calling. Every SIM/carrier differs, so nothing is
+                    // hardcoded; if the scan finds no forbidden network, keep an
+                    // existing manual selection, otherwise fail loudly instead of
+                    // locking onto a registrable network.
+                    String forbidden = findForbiddenPlmn(subId);
+                    if (forbidden != null) plmn = forbidden;
+                    if (plmn == null || plmn.isEmpty()) {
+                        throw new IllegalStateException(
+                                "no forbidden network found in scan");
+                    }
                     tm.setNetworkSelectionModeManual(plmn, true);
                 } else {
                     tm.setNetworkSelectionModeAutomatic();
@@ -176,6 +184,42 @@ public class BrokerInstrumentation extends Instrumentation {
         android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager)
                 context.getSystemService(Context.TELEPHONY_SERVICE);
         return tm.createForSubscriptionId(subId);
+    }
+
+    /**
+     * Scans available networks via the hidden ITelephony.getAvailableNetworks
+     * (what Settings' manual network selection uses) and returns the numeric PLMN
+     * of a forbidden network, or null. OperatorInfo state: 1 available,
+     * 2 current, 3 forbidden. The scan can take a while.
+     */
+    private static String findForbiddenPlmn(int subId) {
+        try {
+            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+            Object binder = serviceManager.getMethod("getService", String.class)
+                    .invoke(null, "phone");
+            Class<?> stub = Class.forName("com.android.internal.telephony.ITelephony$Stub");
+            Object telephony = stub.getMethod("asInterface", android.os.IBinder.class)
+                    .invoke(null, binder);
+            Object scan;
+            try {
+                scan = call(telephony, "getAvailableNetworks", subId);
+            } catch (NoSuchMethodException e) {
+                scan = call(telephony, "getAvailableNetworksForSubscription", subId);
+            }
+            if (scan == null) return null;
+            java.util.List<?> operators = (java.util.List<?>) call(scan, "getOperators");
+            if (operators == null) return null;
+            for (Object operator : operators) {
+                int state = (Integer) call(operator, "getState");
+                if (state == 3) {
+                    String numeric = (String) call(operator, "getOperatorNumeric");
+                    if (numeric != null && !numeric.isEmpty()) return numeric;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Fall through: caller keeps an existing manual selection or fails.
+        }
+        return null;
     }
 
     private static Object mmTel(Context context, int subId) throws Exception {

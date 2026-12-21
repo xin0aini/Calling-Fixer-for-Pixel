@@ -17,8 +17,8 @@ previous version.
 - Wi-Fi Calling switch read/write uses the same broker when direct
   ImsMmTelManager access throws in the shell process.
 - New per-SIM "Do not connect to base station" switch for the
-  calling SIM: manually locks onto a forbidden PLMN (keeping the
-  PLMN already picked in system settings) so the SIM never camps on
+  calling SIM: scans available networks, auto-detects a forbidden
+  PLMN for that SIM and locks onto it so the SIM never camps on
   a roaming network and calls must use cross-SIM / Wi-Fi Calling;
   turning it off restores automatic network selection. Included in
   auto-apply, Enable selected and factory restore.

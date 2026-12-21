@@ -288,8 +288,9 @@ public class MainActivity extends Activity {
                     if (error != null) {
                         line = getString(R.string.log_setting_failed, sim, error);
                     } else {
-                        line = getString(on ? R.string.log_network_block_on
-                                : R.string.log_network_block_off, sim);
+                        line = on ? getString(R.string.log_network_block_on, sim,
+                                        e.optString("plmn"))
+                                : getString(R.string.log_network_block_off, sim);
                     }
                     break;
                 }
