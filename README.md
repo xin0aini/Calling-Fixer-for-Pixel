@@ -5,10 +5,14 @@
 
 VoLTE / VoWiFi / VoNR / ViLTE, cross-SIM backup calling and per-SIM carrier
 IMS switches for Google Pixel phones — via Shizuku, no root.
+The app interface supports **English and Simplified Chinese**
+(switchable in-app); screenshots below are in English.
 
 <p align="center">
-  <img src="docs/screenshots/home-en.png" width="320" alt="Pixel IMS Next home screen (English)">
-  <img src="docs/screenshots/home-zh.png" width="320" alt="Pixel IMS Next 主页（中文）">
+  <img src="docs/screenshots/home.png" width="220" alt="Pixel IMS Next home">
+  <img src="docs/screenshots/sim1.png" width="220" alt="Pixel IMS Next SIM 1">
+  <img src="docs/screenshots/sim2.png" width="220" alt="Pixel IMS Next SIM 2">
+  <img src="docs/screenshots/theme.png" width="220" alt="Pixel IMS Next themes">
 </p>
 
 [中文说明](README.zh-CN.md)
@@ -44,15 +48,19 @@ next time. Turning it off restores automatic network selection.
 Detection is per SIM — nothing is hardcoded.
 
 ### Network fixes
-- **TikTok network fix**: overrides the SIM country ISO apps read to
-  Taiwan (`tw`) for mainland-China SIMs. Does not change modem MCC/MNC.
+- **TikTok network fix**: overrides the SIM country ISO apps read
+  (selectable country, default Taiwan `tw`) for mainland-China SIMs.
+  Does not change modem MCC/MNC.
 - **Network validation fix**: repairs "connected, no internet"
   captive-portal checks.
 
 ### Interface
-Bottom tabs (Home / SIM 1 / SIM 2 / Log), append-only timestamped
-activity log, Shizuku four-state activation card, aurora-glass design
-with light/dark mode, English and Simplified Chinese.
+Bottom tabs (Home / SIM 1 / SIM 2 / Log), status dashboard with both
+SIMs' active features, append-only timestamped activity log, compact
+Shizuku status badge, six themes (Pink & Blue Porcelain by default,
+Monet dynamic color, Coral Porcelain, Mint, Lavender, Ocean Blue)
+with light/dark mode, in-app update check against GitHub Releases,
+and English / Simplified Chinese interface.
 
 ## Install
 
