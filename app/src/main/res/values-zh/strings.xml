@@ -141,7 +141,7 @@
     <string name="quick_title">快捷功能</string>
     <string name="tiktok_home_hint">应用于数据卡 %1$s；覆盖 app 读取的 SIM 国家码，不改变基带 MCC/MNC</string>
     <string name="auto_apply">自动启用</string>
-    <string name="auto_apply_hint">打开 app 时，自动应用上次修改的所有设置</string>
+    <string name="auto_apply_hint">重启系统后第一次打开 app 时应用上次设置；已生效的选项自动跳过</string>
     <string name="auto_apply_now">立即应用上次设置</string>
     <string name="log_auto_apply_none">还没有保存的设置，先改一次开关或打开“自动启用”。</string>
     <string name="log_auto_apply_done">已应用上次保存的设置。</string>
