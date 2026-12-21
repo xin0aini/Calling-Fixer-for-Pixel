@@ -168,4 +168,5 @@
     <string name="network_block_hint">Automatically scan for and lock onto a network this SIM cannot register on, so it never camps on roaming and calls must use cross-SIM / Wi-Fi Calling; turning off restores automatic network selection. Scanning may take about a minute</string>
     <string name="log_network_block_on">%1$s: locked off base stations (PLMN %2$s)</string>
     <string name="log_network_block_off">%1$s: automatic network selection restored</string>
+    <string name="log_ims_features">%1$s: IMS features applied (%2$d)</string>
 </resources>

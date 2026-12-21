@@ -165,4 +165,5 @@
     <string name="network_block_hint">自动扫描并锁定无法注册的网络，SIM 不驻网漫游，通话只能走跨卡/Wi-Fi 通话；关闭恢复自动选网。打开时扫描可能需要约一分钟</string>
     <string name="log_network_block_on">%1$s: 已锁定不连接基站（PLMN %2$s）</string>
     <string name="log_network_block_off">%1$s: 已恢复自动选网</string>
+    <string name="log_ims_features">%1$s: IMS 功能已应用（%2$d 项）</string>
 </resources>

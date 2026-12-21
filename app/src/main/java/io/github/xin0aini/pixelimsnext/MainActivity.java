@@ -284,6 +284,16 @@ public class MainActivity extends Activity {
             String line;
             switch (op) {
                 case "autoDataSwitch":
+                case "imsFeatures": {
+                    String sim = simName(e.optInt("subId"));
+                    if (error != null) {
+                        line = getString(R.string.log_setting_failed, sim, error);
+                    } else {
+                        line = getString(R.string.log_ims_features, sim,
+                                e.optInt("count"));
+                    }
+                    break;
+                }
                 case "networkBlock": {
                     String sim = simName(e.optInt("subId"));
                     boolean on = e.optBoolean("enabled");
@@ -1111,6 +1121,58 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    /** Applies one SIM's saved settings in order; IMS features in one batch call. */
+    private JSONArray applySimSettings(IPrivService svc, JSONObject entry,
+            JSONObject cur, boolean force) throws Exception {
+        JSONArray all = new JSONArray();
+        int sub = cur.optInt("subId");
+        JSONObject feats = entry.optJSONObject("features");
+        JSONObject curFeats = cur.optJSONObject("features");
+        if (feats != null) {
+            JSONObject changes = new JSONObject();
+            java.util.Iterator<String> fkeys = feats.keys();
+            while (fkeys.hasNext()) {
+                String id = fkeys.next();
+                boolean on = feats.optBoolean(id);
+                if (force || curFeats == null || !curFeats.has(id)
+                        || curFeats.optBoolean(id) != on) {
+                    changes.put(id, on);
+                }
+            }
+            if (changes.length() > 0) {
+                mergeEvents(all, svc.setImsFeatures(sub, changes.toString()));
+            }
+        }
+        if (entry.has("crossSim") && (force
+                || cur.optBoolean("crossSim") != entry.optBoolean("crossSim"))) {
+            mergeEvents(all, svc.setCrossSim(sub, entry.optBoolean("crossSim")));
+        }
+        if (entry.has("autoDataSwitch") && cur.has("autoDataSwitch")
+                && (force || cur.optBoolean("autoDataSwitch")
+                        != entry.optBoolean("autoDataSwitch"))) {
+            mergeEvents(all, svc.setAutoDataSwitch(sub,
+                    entry.optBoolean("autoDataSwitch")));
+        }
+        if (entry.has("networkBlock") && cur.has("networkBlocked")
+                && (force || cur.optBoolean("networkBlocked")
+                        != entry.optBoolean("networkBlock"))) {
+            mergeEvents(all, svc.setNetworkBlock(sub,
+                    entry.optBoolean("networkBlock")));
+        }
+        if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
+                && (force || cur.optBoolean("wfcEnabled")
+                        != entry.optBoolean("wfcEnabled"))) {
+            mergeEvents(all, svc.setWfc(sub, entry.optBoolean("wfcEnabled")));
+        }
+        if (entry.has("wfcRoamingEnabled") && cur.has("wfcRoamingEnabled")
+                && (force || cur.optBoolean("wfcRoamingEnabled")
+                        != entry.optBoolean("wfcRoamingEnabled"))) {
+            mergeEvents(all, svc.setWfcRoaming(sub,
+                    entry.optBoolean("wfcRoamingEnabled")));
+        }
+        return all;
+    }
+
     /**
      * Optionally factory-restores first, then replays a settings snapshot. With force,
      * every saved value is written even if it looks already in effect (needed right after
@@ -1142,6 +1204,11 @@ public class MainActivity extends Activity {
                     JSONArray curSubs = status == null ? null : status.optJSONArray("subs");
                     JSONObject savedSubs = last.optJSONObject("subs");
                     if (savedSubs != null) {
+                        // SIMs are independent: apply them in parallel, merge the
+                        // logs back in SIM order.
+                        java.util.List<java.util.concurrent.Future<JSONArray>> futures =
+                                new java.util.ArrayList<>();
+                        ExecutorService pool = Executors.newFixedThreadPool(2);
                         java.util.Iterator<String> keys = savedSubs.keys();
                         while (keys.hasNext()) {
                             String savedId = keys.next();
@@ -1166,50 +1233,16 @@ public class MainActivity extends Activity {
                                 }
                             }
                             if (cur == null) continue;
-                            int sub = cur.optInt("subId");
-                            JSONObject feats = entry.optJSONObject("features");
-                            JSONObject curFeats = cur.optJSONObject("features");
-                            if (feats != null) {
-                                java.util.Iterator<String> fkeys = feats.keys();
-                                while (fkeys.hasNext()) {
-                                    String id = fkeys.next();
-                                    boolean on = feats.optBoolean(id);
-                                    if (force || curFeats == null || !curFeats.has(id)
-                                            || curFeats.optBoolean(id) != on) {
-                                        mergeEvents(all, svc.setImsFeature(sub, id, on));
-                                    }
-                                }
-                            }
-                            if (entry.has("crossSim") && (force
-                                    || cur.optBoolean("crossSim")
-                                            != entry.optBoolean("crossSim"))) {
-                                mergeEvents(all, svc.setCrossSim(sub,
-                                        entry.optBoolean("crossSim")));
-                            }
-                            if (entry.has("autoDataSwitch") && cur.has("autoDataSwitch")
-                                    && (force || cur.optBoolean("autoDataSwitch")
-                                            != entry.optBoolean("autoDataSwitch"))) {
-                                mergeEvents(all, svc.setAutoDataSwitch(sub,
-                                        entry.optBoolean("autoDataSwitch")));
-                            }
-                            if (entry.has("networkBlock") && cur.has("networkBlocked")
-                                    && (force || cur.optBoolean("networkBlocked")
-                                            != entry.optBoolean("networkBlock"))) {
-                                mergeEvents(all, svc.setNetworkBlock(sub,
-                                        entry.optBoolean("networkBlock")));
-                            }
-                            if (entry.has("wfcEnabled") && cur.has("wfcEnabled")
-                                    && (force || cur.optBoolean("wfcEnabled")
-                                            != entry.optBoolean("wfcEnabled"))) {
-                                mergeEvents(all, svc.setWfc(sub,
-                                        entry.optBoolean("wfcEnabled")));
-                            }
-                            if (entry.has("wfcRoamingEnabled")
-                                    && cur.has("wfcRoamingEnabled")
-                                    && (force || cur.optBoolean("wfcRoamingEnabled")
-                                            != entry.optBoolean("wfcRoamingEnabled"))) {
-                                mergeEvents(all, svc.setWfcRoaming(sub,
-                                        entry.optBoolean("wfcRoamingEnabled")));
+                            JSONObject entryF = entry;
+                            JSONObject curF = cur;
+                            futures.add(pool.submit(
+                                    () -> applySimSettings(svc, entryF, curF, force)));
+                        }
+                        pool.shutdown();
+                        for (java.util.concurrent.Future<JSONArray> f : futures) {
+                            JSONArray part = f.get();
+                            for (int i = 0; i < part.length(); i++) {
+                                all.put(part.optJSONObject(i));
                             }
                         }
                     }
