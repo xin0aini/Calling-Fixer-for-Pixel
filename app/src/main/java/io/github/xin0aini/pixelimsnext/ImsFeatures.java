@@ -106,10 +106,21 @@ public final class ImsFeatures {
 
     /** Builds the full override bundle for a desired-state map (feature id -> enabled). */
     public static PersistableBundle bundleFor(Map<String, Boolean> desired) {
+        return bundleFor(desired, "tw");
+    }
+
+    /** TikTok fix country ISO is user-selectable; default Taiwan. */
+    public static PersistableBundle bundleFor(Map<String, Boolean> desired, String tiktokCountry) {
         PersistableBundle b = new PersistableBundle();
         for (Feature f : ALL) {
             Boolean on = desired.get(f.id);
-            if (on != null) f.put(b, on);
+            if (on == null) continue;
+            if (f.id.equals("tiktokFix") && on) {
+                b.putString(f.key, tiktokCountry == null || tiktokCountry.isEmpty()
+                        ? "tw" : tiktokCountry);
+            } else {
+                f.put(b, on);
+            }
         }
         return b;
     }

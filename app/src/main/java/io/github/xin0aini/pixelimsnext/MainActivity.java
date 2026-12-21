@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
         showMessage(getString(R.string.shizuku_connecting));
         Shizuku.addRequestPermissionResultListener(permissionResult);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
+        if (prefs().getBoolean("autoUpdate", true)) checkForUpdate(false);
     }
 
     @Override
@@ -486,7 +487,6 @@ public class MainActivity extends Activity {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(dp(radiusDp));
-        d.setStroke(dp(1), color(R.color.divider));
         return d;
     }
 
@@ -511,14 +511,14 @@ public class MainActivity extends Activity {
     private LinearLayout card(String title) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(rounded(color(R.color.card), 20));
-        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        c.setBackground(rounded(color(R.color.card), 28));
+        c.setPadding(dp(20), dp(18), dp(20), dp(18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
+        lp.bottomMargin = dp(14);
         c.setLayoutParams(lp);
         if (title != null) {
-            TextView t = text(title, 16, R.color.text, true);
+            TextView t = text(title, 17, R.color.text, true);
             t.setPadding(0, 0, 0, dp(8));
             c.addView(t);
         }
@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
         Switch sw = new Switch(this);
         int[][] states = {{android.R.attr.state_checked}, {}};
         sw.setThumbTintList(new ColorStateList(states,
-                new int[] {color(R.color.ok), color(R.color.switch_thumb_off)}));
+                new int[] {color(R.color.card), color(R.color.switch_thumb_off)}));
         sw.setTrackTintList(new ColorStateList(states,
                 new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
         sw.setChecked(checked);
@@ -588,7 +588,7 @@ public class MainActivity extends Activity {
         Switch sw = new Switch(this);
         int[][] states = {{android.R.attr.state_checked}, {}};
         sw.setThumbTintList(new ColorStateList(states,
-                new int[] {color(R.color.ok), color(R.color.switch_thumb_off)}));
+                new int[] {color(R.color.card), color(R.color.switch_thumb_off)}));
         sw.setTrackTintList(new ColorStateList(states,
                 new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
         sw.setChecked(checked);
@@ -606,10 +606,10 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(primary ? color(R.color.card) : color(R.color.accent));
-        b.setBackground(rounded(primary ? color(R.color.accent) : color(R.color.accent_bg), 20));
+        b.setBackground(rounded(primary ? color(R.color.accent) : color(R.color.accent_bg), 24));
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
         return b;
@@ -708,7 +708,7 @@ public class MainActivity extends Activity {
         header.setPadding(dp(4), dp(8), 0, dp(12));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(text(getString(R.string.app_name), 26, R.color.text, true));
+        titles.addView(text(getString(R.string.app_name), 30, R.color.text, true));
         titles.addView(text(getString(R.string.app_subtitle), 13, R.color.subtext, false));
         header.addView(titles,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -754,7 +754,7 @@ public class MainActivity extends Activity {
     private View buildTabBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackground(rounded(color(R.color.card), 24));
+        bar.setBackground(rounded(color(R.color.card), 28));
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -790,9 +790,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < tabViews.size(); i++) {
             TextView tab = tabViews.get(i);
             boolean selected = i == selectedTab;
-            tab.setTextColor(color(selected ? R.color.accent : R.color.subtext));
+            tab.setTextColor(color(selected ? R.color.card : R.color.subtext));
             tab.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tab.setBackground(selected ? rounded(color(R.color.accent_bg), 18) : null);
+            tab.setBackground(selected ? rounded(color(R.color.accent), 22) : null);
         }
     }
 
@@ -925,8 +925,12 @@ public class MainActivity extends Activity {
             boolean tiktokOn = feats != null && feats.optBoolean("tiktokFix");
             c.addView(switchRow(getString(R.string.feat_tiktokFix),
                     getString(R.string.tiktok_home_hint, dataSim.optString("name")),
-                    tiktokOn, (svc, on) -> svc.setImsFeature(sub, "tiktokFix", on),
+                    tiktokOn, (svc, on) -> svc.setImsFeature(sub, "tiktokFix:" + tiktokCountry(), on),
                     on -> recordFeature(sub, "tiktokFix", on)));
+        }
+        if (dataSim != null) {
+            int sub = dataSim.optInt("subId");
+            c.addView(countryRow(sub));
         }
         c.addView(switchRow(getString(R.string.iwlan_excluded),
                 getString(R.string.iwlan_excluded_hint),
@@ -950,10 +954,158 @@ public class MainActivity extends Activity {
             }
             applyLastSettings();
         }));
+        c.addView(divider());
+        c.addView(switchRowLocal(getString(R.string.auto_update),
+                getString(R.string.auto_update_hint, BuildConfig.VERSION_NAME),
+                prefs().getBoolean("autoUpdate", true),
+                on -> prefs().edit().putBoolean("autoUpdate", on).apply()));
+        c.addView(button(getString(R.string.check_update), false, () -> checkForUpdate(true)));
         return c;
     }
 
     // ---- last-settings snapshot / auto-apply ----
+
+
+    // ---- TikTok country + in-app update ----
+
+    private static final String[][] TIKTOK_COUNTRIES = {
+            {"tw", "Taiwan 台湾"}, {"us", "United States 美国"}, {"jp", "Japan 日本"},
+            {"kr", "South Korea 韩国"}, {"hk", "Hong Kong 香港"}, {"sg", "Singapore 新加坡"},
+            {"gb", "United Kingdom 英国"}, {"de", "Germany 德国"}, {"fr", "France 法国"},
+            {"au", "Australia 澳大利亚"}, {"ca", "Canada 加拿大"}, {"in", "India 印度"},
+    };
+
+    private String tiktokCountry() {
+        return prefs().getString("tiktokCountry", "tw");
+    }
+
+    private String tiktokCountryName() {
+        for (String[] c : TIKTOK_COUNTRIES) if (c[0].equals(tiktokCountry())) return c[1];
+        return tiktokCountry();
+    }
+
+    private View countryRow(int sub) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        row.setMinimumHeight(dp(48));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(getString(R.string.tiktok_country), 15, R.color.text, false));
+        labels.addView(text(tiktokCountryName() + " (" + tiktokCountry() + ")",
+                13, R.color.subtext, false));
+        row.addView(labels, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView chevron = text("›", 22, R.color.subtext, false);
+        row.addView(chevron);
+        row.setOnClickListener(v -> {
+            String[] names = new String[TIKTOK_COUNTRIES.length];
+            int checked = 0;
+            for (int i = 0; i < names.length; i++) {
+                names[i] = TIKTOK_COUNTRIES[i][1] + " (" + TIKTOK_COUNTRIES[i][0] + ")";
+                if (TIKTOK_COUNTRIES[i][0].equals(tiktokCountry())) checked = i;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.tiktok_country)
+                    .setSingleChoiceItems(names, checked, (d, which) -> {
+                        String code = TIKTOK_COUNTRIES[which][0];
+                        prefs().edit().putString("tiktokCountry", code).apply();
+                        d.dismiss();
+                        JSONObject feats = null;
+                        if (lastStatusJson != null) {
+                            JSONArray subs = lastStatusJson.optJSONArray("subs");
+                            if (subs != null) for (int i = 0; i < subs.length(); i++) {
+                                JSONObject o = subs.optJSONObject(i);
+                                if (o != null && o.optInt("subId") == sub) {
+                                    feats = o.optJSONObject("features");
+                                }
+                            }
+                        }
+                        if (feats != null && feats.optBoolean("tiktokFix")) {
+                            run(svc -> svc.setImsFeature(sub, "tiktokFix:" + code, true));
+                        } else if (lastStatusJson != null) {
+                            render(lastStatusJson);
+                        }
+                    })
+                    .show();
+        });
+        return row;
+    }
+
+    /** Checks GitHub Releases; prompts with a download link when newer. */
+    private void checkForUpdate(boolean manual) {
+        statusExecutor.execute(() -> {
+            try {
+                java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                        new java.net.URL("https://api.github.com/repos/xin0aini/"
+                                + "Pixel-IMS-Next/releases/latest").openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                StringBuilder sb = new StringBuilder();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(conn.getInputStream(),
+                                java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject rel = new JSONObject(sb.toString());
+                String tag = rel.optString("tag_name", "").replaceFirst("^v", "");
+                String apk = rel.optString("html_url", "");
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.optJSONObject(i);
+                    if (a != null && a.optString("name").endsWith(".apk")) {
+                        apk = a.optString("browser_download_url", apk);
+                    }
+                }
+                boolean newer = compareVersion(tag, BuildConfig.VERSION_NAME) > 0;
+                String notes = rel.optString("body", "");
+                String url = apk;
+                main.post(() -> {
+                    if (isDestroyed()) return;
+                    if (newer) {
+                        new AlertDialog.Builder(this)
+                                .setTitle(getString(R.string.update_available, tag))
+                                .setMessage(notes.length() > 600
+                                        ? notes.substring(0, 600) + "…" : notes)
+                                .setPositiveButton(R.string.update_download, (d, w) ->
+                                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                                Uri.parse(url))))
+                                .setNegativeButton(R.string.update_later, null)
+                                .show();
+                    } else if (manual) {
+                        new AlertDialog.Builder(this)
+                                .setMessage(getString(R.string.update_latest,
+                                        BuildConfig.VERSION_NAME))
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    }
+                });
+            } catch (Exception e) {
+                if (manual) main.post(() -> {
+                    if (!isDestroyed()) new AlertDialog.Builder(this)
+                            .setMessage(getString(R.string.update_failed))
+                            .setPositiveButton(android.R.string.ok, null).show();
+                });
+            }
+        });
+    }
+
+    private static int compareVersion(String a, String b) {
+        String[] pa = a.split("\\."), pb = b.split("\\.");
+        for (int i = 0; i < Math.max(pa.length, pb.length); i++) {
+            int va = i < pa.length ? parseInt(pa[i]) : 0;
+            int vb = i < pb.length ? parseInt(pb[i]) : 0;
+            if (va != vb) return Integer.compare(va, vb);
+        }
+        return 0;
+    }
+
+    private static int parseInt(String s) {
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
+        catch (Exception e) { return 0; }
+    }
 
     private SharedPreferences prefs() {
         return getSharedPreferences("settings", MODE_PRIVATE);
@@ -1193,6 +1345,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (changes.length() > 0) {
+                changes.put("_tiktokCountry", tiktokCountry());
                 mergeEvents(all, svc.setImsFeatures(sub, changes.toString()));
             }
         }

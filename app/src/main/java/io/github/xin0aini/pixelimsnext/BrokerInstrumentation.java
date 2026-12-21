@@ -305,7 +305,7 @@ public class BrokerInstrumentation extends Instrumentation {
         switch (op) {
             case "override": {
                 Map<String, Boolean> desired = decodeDesired(args.getString("desired", ""));
-                PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+                PersistableBundle bundle = ImsFeatures.bundleFor(desired, decodeCountry(args.getString("desired", "")));
                 overrideConfig(context, subId, bundle);
                 String featureId = args.getString("feature", "");
                 ImsFeatures.Feature feature = ImsFeatures.byId(featureId);
@@ -587,6 +587,16 @@ public class BrokerInstrumentation extends Instrumentation {
                 String.valueOf((Boolean) call(mm, "isVoWiFiRoamingSettingEnabled")));
     }
 
+    private static String decodeCountry(String encoded) {
+        try {
+            String json = new String(Base64.decode(encoded, Base64.URL_SAFE),
+                    StandardCharsets.UTF_8);
+            return new JSONObject(json).optString("_tiktokCountry", "tw");
+        } catch (Exception e) {
+            return "tw";
+        }
+    }
+
     private static Map<String, Boolean> decodeDesired(String encoded) throws Exception {
         Map<String, Boolean> desired = new HashMap<>();
         if (encoded == null || encoded.isEmpty()) return desired;
@@ -596,7 +606,7 @@ public class BrokerInstrumentation extends Instrumentation {
         Iterator<String> keys = obj.keys();
         while (keys.hasNext()) {
             String key = keys.next();
-            desired.put(key, obj.optBoolean(key));
+            if (!key.startsWith("_")) desired.put(key, obj.optBoolean(key));
         }
         return desired;
     }

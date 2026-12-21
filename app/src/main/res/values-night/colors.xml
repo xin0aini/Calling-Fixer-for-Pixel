@@ -1,23 +1,22 @@
 <resources>
-    <!-- Dark aurora: deep blue-black bg, lifted cards, softened aurora accents.
-         Text >=4.5:1 on card (text 13.8:1, subtext 7.4:1). -->
-    <color name="bg">#0B1017</color>
-    <color name="card">#161E29</color>
-    <color name="text">#E9EEF5</color>
-    <color name="subtext">#A8B3C2</color>
-    <color name="divider">#263242</color>
+    <!-- Warm charcoal dashboard, coral accent. -->
+    <color name="bg">#171210</color>
+    <color name="card">#241B17</color>
+    <color name="text">#F5EAE4</color>
+    <color name="subtext">#B8A49A</color>
+    <color name="divider">#3A2C25</color>
     <color name="ok">#7FD6A4</color>
     <color name="ok_bg">#173325</color>
     <color name="bad">#F2A49E</color>
     <color name="bad_bg">#3A2226</color>
-    <color name="accent">#9CC2FF</color>
-    <color name="accent_bg">#1D2C47</color>
-    <color name="aurora_a">#1D4E6B</color>
-    <color name="aurora_b">#2E3A6E</color>
-    <color name="aurora_c">#14532D</color>
+    <color name="accent">#FF7A6B</color>
+    <color name="accent_bg">#3D241F</color>
+    <color name="aurora_a">#4A2C22</color>
+    <color name="aurora_b">#4A2426</color>
+    <color name="aurora_c">#1E3A2A</color>
     <color name="warn">#F2C572</color>
     <color name="warn_bg">#3A2E14</color>
-    <color name="ok_track">#2F6B45</color>
-    <color name="switch_thumb_off">#C7D0DB</color>
-    <color name="switch_track_off">#4A5868</color>
+    <color name="ok_track">#C94A3E</color>
+    <color name="switch_thumb_off">#E8D8D0</color>
+    <color name="switch_track_off">#4A3A33</color>
 </resources>
