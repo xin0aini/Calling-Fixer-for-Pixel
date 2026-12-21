@@ -6,6 +6,16 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.19 — 2026-12-22
+
+- Base-station block redesigned per SIM: scan available networks
+  (Settings list), try them one by one (forbidden-marked first),
+  lock the first rejected one, and save it keyed by SIM ICCID so
+  later enables lock instantly; a different SIM rescans. Log
+  warns the scan can take minutes. Disable restores automatic.
+- Home iwlan switch renamed to "Keep iwlan out of Google VPN".
+- TikTok fix now overrides SIM country ISO to Taiwan (tw).
+
 ## 0.1.18 — 2026-12-22
 
 - Base-station block now prefers a network that exists locally

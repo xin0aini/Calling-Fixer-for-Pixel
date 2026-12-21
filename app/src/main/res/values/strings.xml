@@ -25,6 +25,7 @@
     <string name="failed">Failed: %1$s</string>
     <string name="status_failed">Couldn\'t read status: %1$s</string>
     <string name="log_title">Activity log</string>
+    <string name="log_network_block_slow">Scanning networks and trying them one by one to find a rejected one; this can take a few minutes, please wait</string>
 
     <string name="banner_ok">%1$s Wi-Fi Calling is working</string>
     <string name="banner_bad">%1$s Wi-Fi Calling isn\'t registered</string>
@@ -80,7 +81,7 @@
     <string name="none">None</string>
     <string name="iwlan_bypasses_vpn">iwlan bypasses the VPN</string>
     <string name="vpn_by_google_list">VPN by Google exclusion list</string>
-    <string name="iwlan_excluded">Keep iwlan out of the VPN</string>
+    <string name="iwlan_excluded">Keep iwlan out of Google VPN</string>
     <string name="iwlan_excluded_hint">A system component, so Settings doesn\'t list it. Turning this on re-registers automatically.</string>
     <string name="carrier_list_hint">Advanced: write the carrier app list instead. This replaces VPN by Google\'s whole list, so list your own carrier apps too (iwlan is added for you).</string>
     <string name="carrier_list_button">Write carrier app list</string>
@@ -128,7 +129,7 @@
     <string name="feat_ltePlus">LTE+ icon</string>
     <string name="feat_apnEdit">Allow editing APNs</string>
     <string name="feat_tiktokFix">TikTok network fix</string>
-    <string name="feat_tiktokFix_hint">Overrides the SIM country ISO apps read; for mainland-China SIMs. Does not change modem MCC/MNC.</string>
+    <string name="feat_tiktokFix_hint">Overrides the SIM country ISO apps read to Taiwan (tw); for mainland-China SIMs. Does not change modem MCC/MNC.</string>
     <string name="captive_portal_fix">Network validation fix</string>
     <string name="captive_portal_fix_hint">Fixes “connected, no internet” captive-portal checks</string>
     <string name="log_feature_on">%1$s: %2$s turned on</string>

@@ -1415,7 +1415,10 @@ public class MainActivity extends Activity {
                     getString(R.string.network_block_hint),
                     o.optBoolean("networkBlocked"),
                     (svc, on) -> svc.setNetworkBlock(sub, on),
-                    on -> recordSimField(sub, "networkBlock", on)));
+                    on -> {
+                        recordSimField(sub, "networkBlock", on);
+                        if (on) appendLog(getString(R.string.log_network_block_slow));
+                    }));
         }
         c.addView(switchRow(getString(R.string.cross_sim), null,
                 o.optBoolean("crossSim"), (svc, on) -> svc.setCrossSim(sub, on),

@@ -13,6 +13,7 @@ import org.json.JSONObject;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -96,6 +97,104 @@ public class BrokerInstrumentation extends Instrumentation {
         return t.isAlive();
     }
 
+
+    /**
+     * Locks manual selection onto a network this SIM is rejected by.
+     * Every SIM differs, so: use the rejected PLMN saved for this SIM if
+     * there is one (fast path); otherwise scan available networks (the same
+     * list Settings shows), try them one by one (forbidden-marked first),
+     * and lock the first that leaves the SIM uncamped in manual mode.
+     * The winner is saved per SIM (keyed by ICCID), so a different SIM
+     * rescans. Runs on the broker worker thread; may take minutes.
+     */
+    private String lockRejectedNetwork(Context context, int subId,
+            android.telephony.TelephonyManager tm, Bundle result) throws Exception {
+        String simKey = simKey(context, subId);
+        android.content.SharedPreferences prefs =
+                context.getSharedPreferences("networkBlock", Context.MODE_PRIVATE);
+        String cached = prefs.getString(simKey, null);
+        if (cached != null && tryCandidate(tm, cached)) {
+            result.putString("scanInfo", "cached=" + cached);
+            return cached;
+        }
+        if (cached != null) prefs.edit().remove(simKey).apply();
+
+        java.util.List<String[]> candidates = new ArrayList<>();
+        StringBuilder info = new StringBuilder();
+        // Real network scan, like Settings' manual selection list.
+        try {
+            Object scan = call(tm, "getCellNetworkScanResults");
+            Object operators = scan == null ? null : call(scan, "getOperators");
+            if (operators instanceof java.util.List) {
+                for (Object op : (java.util.List<?>) operators) {
+                    String numeric = String.valueOf(call(op, "getOperatorNumeric"));
+                    String state = String.valueOf(call(op, "getState"));
+                    if (numeric != null && !numeric.isEmpty()
+                            && !"null".equals(numeric)) {
+                        candidates.add(new String[]{numeric, state});
+                    }
+                }
+            }
+            info.append("scan=").append(candidates.size()).append(' ');
+        } catch (Throwable t) {
+            info.append("scan:").append(describe(t)).append(' ');
+        }
+        if (candidates.isEmpty()) {
+            candidates.addAll(scanOperators(context, subId, result));
+        }
+        // Forbidden-marked first, then the rest; dedupe.
+        java.util.List<String> ordered = new ArrayList<>();
+        for (String want : new String[]{"3", "1", "2"}) {
+            for (String[] c : candidates) {
+                if (want.equals(c[1]) && !ordered.contains(c[0])) ordered.add(c[0]);
+            }
+        }
+        for (String[] c : candidates) {
+            if (!ordered.contains(c[0])) ordered.add(c[0]);
+        }
+        info.append("trying=").append(ordered);
+        result.putString("scanInfo", info.toString());
+        for (String candidate : ordered) {
+            if (tryCandidate(tm, candidate)) {
+                prefs.edit().putString(simKey, candidate).apply();
+                return candidate;
+            }
+        }
+        // Nothing rejected: restore automatic rather than camp somewhere.
+        runBounded(tm::setNetworkSelectionModeAutomatic);
+        throw new IllegalStateException(
+                "no rejected network found [" + info.toString().trim() + "]");
+    }
+
+    /**
+     * Tries manual selection on one PLMN. Success = manual mode stays and
+     * the SIM does not camp on it (registration rejected).
+     */
+    private boolean tryCandidate(android.telephony.TelephonyManager tm, String plmn)
+            throws Exception {
+        runBounded(() -> tm.setNetworkSelectionModeManual(plmn, true));
+        Thread.sleep(2000);
+        boolean manual = tm.getNetworkSelectionMode()
+                == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
+        String serving = tm.getNetworkOperator();
+        return manual && !plmn.equals(serving);
+    }
+
+    private static String simKey(Context context, int subId) {
+        try {
+            android.telephony.SubscriptionManager sm =
+                    (android.telephony.SubscriptionManager) context.getSystemService(
+                            Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+            android.telephony.SubscriptionInfo info =
+                    sm.getActiveSubscriptionInfo(subId);
+            if (info != null && info.getIccId() != null) {
+                return "sim_" + Integer.toHexString(info.getIccId().hashCode());
+            }
+        } catch (Throwable ignored) {
+        }
+        return "sub_" + subId;
+    }
+
     private void run(Bundle args, Bundle result) throws Exception {
         String op = args.getString("op", "");
         int subId = Integer.parseInt(args.getString("subId", "-1"));
@@ -156,90 +255,16 @@ public class BrokerInstrumentation extends Instrumentation {
             }
             case "netBlockSet": {
                 boolean enabled = Boolean.parseBoolean(args.getString("enabled", "false"));
-                boolean pending = false;
                 android.telephony.TelephonyManager tm = telephony(context, subId);
                 String plmn = tm.getManualNetworkSelectionPlmn();
+                boolean blocked;
                 if (enabled) {
-                    // Auto-detect a network this SIM cannot register on (forbidden
-                    // PLMN in the available-networks scan, the same list system
-                    // Settings shows) and lock onto it, so the SIM never camps on
-                    // a roaming base station and calls must go over cross-SIM /
-                    // Wi-Fi Calling. Every SIM/carrier differs, so nothing is
-                    // hardcoded; if the scan finds no forbidden network, keep an
-                    // existing manual selection, otherwise fail loudly instead of
-                    // locking onto a registrable network.
-                    java.util.List<String[]> scanned = scanOperators(context, subId, result);
-                    // Prefer a forbidden PLMN in the local MCC (e.g. the
-                    // forbidden local carrier): the modem sees it, gets
-                    // rejected fast, and selection completes. Locking a
-                    // foreign forbidden PLMN makes the modem search for a
-                    // network that is not here and time out.
-                    java.util.Set<String> present = new java.util.HashSet<>();
-                    java.util.Set<String> localMccs = new java.util.HashSet<>();
-                    for (String[] scannedOp : scanned) {
-                        if ("1".equals(scannedOp[1])) {
-                            present.add(scannedOp[0]);
-                            if (scannedOp[0].length() >= 3) {
-                                localMccs.add(scannedOp[0].substring(0, 3));
-                            }
-                        }
-                    }
-                    String forbidden = null;
-                    String forbiddenLocal = null;
-                    for (String[] scannedOp : scanned) {
-                        if (!"3".equals(scannedOp[1])) continue;
-                        if (forbidden == null) forbidden = scannedOp[0];
-                        if (forbiddenLocal == null && scannedOp[0].length() >= 3
-                                && localMccs.contains(scannedOp[0].substring(0, 3))) {
-                            forbiddenLocal = scannedOp[0];
-                        }
-                    }
-                    // Prefer a nonexistent local PLMN: this SIM can register
-                    // on local (460) networks, so even a "forbidden" local
-                    // entry may camp. A PLMN that does not exist here fails
-                    // registration and stays locked in manual mode.
-                    // Best lock: a network that exists here but this SIM is
-                    // forbidden from (present in cell info AND on the SIM
-                    // forbidden list, e.g. China Broadnet). Registration is
-                    // rejected and manual mode persists. A nonexistent PLMN
-                    // fails selection and reverts to automatic.
-                    String presentForbidden = null;
-                    for (String[] scannedOp : scanned) {
-                        if ("3".equals(scannedOp[1])
-                                && present.contains(scannedOp[0])) {
-                            presentForbidden = scannedOp[0];
-                            break;
-                        }
-                    }
-                    String absent = present.isEmpty() ? null
-                            : absentPlmn(context, subId, present);
-                    if (presentForbidden != null) {
-                        plmn = presentForbidden;
-                    } else if (absent != null) {
-                        plmn = absent;
-                    } else if (forbiddenLocal != null) {
-                        plmn = forbiddenLocal;
-                    } else if (forbidden != null) {
-                        plmn = forbidden;
-                    }
-                    if (plmn == null || plmn.isEmpty()) {
-                        throw new IllegalStateException(
-                                "no forbidden network found in scan");
-                    }
-                    String target = plmn;
-                    pending = runBounded(() -> tm.setNetworkSelectionModeManual(target, true));
+                    plmn = lockRejectedNetwork(context, subId, tm, result);
+                    blocked = tm.getNetworkSelectionMode()
+                            == android.telephony.TelephonyManager
+                                    .NETWORK_SELECTION_MODE_MANUAL;
                 } else {
-                    pending = runBounded(tm::setNetworkSelectionModeAutomatic);
-                }
-                Thread.sleep(500);
-                boolean blocked = tm.getNetworkSelectionMode()
-                        == android.telephony.TelephonyManager.NETWORK_SELECTION_MODE_MANUAL;
-                if (enabled && !blocked && !pending && plmn != null) {
-                    // Selection reverted to automatic; submit once more and
-                    // keep the manual lock.
-                    String target = plmn;
-                    pending = runBounded(
-                            () -> tm.setNetworkSelectionModeManual(target, true));
+                    runBounded(tm::setNetworkSelectionModeAutomatic);
                     Thread.sleep(500);
                     blocked = tm.getNetworkSelectionMode()
                             == android.telephony.TelephonyManager
@@ -247,9 +272,7 @@ public class BrokerInstrumentation extends Instrumentation {
                 }
                 result.putString("networkBlocked", String.valueOf(blocked));
                 result.putString("manualPlmn", plmn == null ? "" : plmn);
-                result.putString("pending", String.valueOf(pending));
-                result.putString("verified",
-                        String.valueOf(blocked == enabled || pending));
+                result.putString("verified", String.valueOf(blocked == enabled));
                 break;
             }
             case "wfcRoamingSet": {
