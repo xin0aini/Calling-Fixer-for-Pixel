@@ -28,4 +28,10 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
+
+    <!-- Broker started from shell by PrivService; see BrokerInstrumentation.java. -->
+    <instrumentation
+        android:name=".BrokerInstrumentation"
+        android:targetPackage="io.github.xin0aini.pixelimsnext"
+        android:label="Pixel IMS Next broker" />
 </manifest>

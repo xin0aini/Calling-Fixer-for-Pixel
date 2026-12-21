@@ -6,6 +6,20 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.3 — 2026-12-21
+
+- Fix IMS feature switches on builds with the CVE-2025-48617 patch
+  (e.g. Android 18 beta): `overrideConfig` is blocked for the shell
+  uid, so writes now fall back to an instrumentation broker that runs
+  under the app uid with the adopted shell permission identity.
+  Overrides are session-only on such builds and may need re-applying
+  after reboot (auto-apply covers this when the app opens).
+- Wi-Fi Calling switch read/write uses the same broker when direct
+  ImsMmTelManager access throws in the shell process.
+- Enable selected / Restore factory settings abort before touching
+  calling toggles if the IMS override reset fails, cannot run twice
+  at once, and identical log lines are collapsed.
+
 ## 0.1.2 — 2026-12-21
 
 - Bottom tab bar: Home / SIM 1 / SIM 2. Home holds Enable selected,
