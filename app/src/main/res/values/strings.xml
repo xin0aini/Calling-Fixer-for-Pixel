@@ -181,4 +181,6 @@
     <string name="update_later">Later</string>
     <string name="update_latest">You are on the latest version (%1$s).</string>
     <string name="update_failed">Update check failed. Check your network and try again.</string>
+    <string name="badge_ims_on">IMS registered</string>
+    <string name="badge_ims_off">IMS not registered</string>
 </resources>

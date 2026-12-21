@@ -1037,37 +1037,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView chevron = text("›", 22, R.color.subtext, false);
         row.addView(chevron);
-        row.setOnClickListener(v -> {
-            String[] names = new String[TIKTOK_COUNTRIES.length];
-            int checked = 0;
-            for (int i = 0; i < names.length; i++) {
-                names[i] = TIKTOK_COUNTRIES[i][1] + " (" + TIKTOK_COUNTRIES[i][0] + ")";
-                if (TIKTOK_COUNTRIES[i][0].equals(tiktokCountry())) checked = i;
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.tiktok_country)
-                    .setSingleChoiceItems(names, checked, (d, which) -> {
-                        String code = TIKTOK_COUNTRIES[which][0];
-                        prefs().edit().putString("tiktokCountry", code).apply();
-                        d.dismiss();
-                        JSONObject feats = null;
-                        if (lastStatusJson != null) {
-                            JSONArray subs = lastStatusJson.optJSONArray("subs");
-                            if (subs != null) for (int i = 0; i < subs.length(); i++) {
-                                JSONObject o = subs.optJSONObject(i);
-                                if (o != null && o.optInt("subId") == sub) {
-                                    feats = o.optJSONObject("features");
-                                }
-                            }
-                        }
-                        if (feats != null && feats.optBoolean("tiktokFix")) {
-                            run(svc -> svc.setImsFeature(sub, "tiktokFix:" + code, true));
-                        } else if (lastStatusJson != null) {
-                            render(lastStatusJson);
-                        }
-                    })
-                    .show();
-        });
+        row.setOnClickListener(v -> showCountrySheet(sub));
         return row;
     }
 
@@ -1144,6 +1114,84 @@ public class MainActivity extends Activity {
     private static int parseInt(String s) {
         try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
         catch (Exception e) { return 0; }
+    }
+
+
+    private static final String[] TIKTOK_FLAGS = {
+            "🇹🇼", "🇺🇸", "🇯🇵", "🇰🇷", "🇭🇰", "🇸🇬",
+            "🇬🇧", "🇩🇪", "🇫🇷", "🇦🇺", "🇨🇦", "🇮🇳"};
+
+    /** Bottom-sheet two-column tile grid for the TikTok override country. */
+    private void showCountrySheet(int sub) {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(rounded(color(R.color.bg), 28));
+        sheet.setPadding(dp(20), dp(12), dp(20), dp(24));
+        TextView handle = text("—", 14, R.color.subtext, true);
+        handle.setGravity(Gravity.CENTER);
+        sheet.addView(handle);
+        TextView title = text(getString(R.string.tiktok_country), 18, R.color.text, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(4), 0, dp(14));
+        sheet.addView(title);
+        for (int i = 0; i < TIKTOK_COUNTRIES.length; i += 2) {
+            LinearLayout gridRow = new LinearLayout(this);
+            for (int j = i; j < Math.min(i + 2, TIKTOK_COUNTRIES.length); j++) {
+                final int idx = j;
+                boolean selected = TIKTOK_COUNTRIES[j][0].equals(tiktokCountry());
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setBackground(rounded(color(selected
+                        ? R.color.accent_bg : R.color.card), 20));
+                tile.setPadding(dp(16), dp(14), dp(16), dp(14));
+                tile.addView(text(TIKTOK_FLAGS[j] + " " + TIKTOK_COUNTRIES[j][1],
+                        15, R.color.text, selected));
+                LinearLayout bottom = new LinearLayout(this);
+                bottom.setPadding(0, dp(18), 0, 0);
+                bottom.addView(text(TIKTOK_COUNTRIES[j][0], 13, R.color.subtext, false),
+                        new LinearLayout.LayoutParams(0,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                if (selected) bottom.addView(text("✓", 16, R.color.accent, true));
+                tile.addView(bottom);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                tile.setLayoutParams(tlp);
+                tile.setOnClickListener(v -> {
+                    String code = TIKTOK_COUNTRIES[idx][0];
+                    prefs().edit().putString("tiktokCountry", code).apply();
+                    dialog.dismiss();
+                    JSONObject feats = null;
+                    if (lastStatusJson != null) {
+                        JSONArray subs = lastStatusJson.optJSONArray("subs");
+                        if (subs != null) for (int k = 0; k < subs.length(); k++) {
+                            JSONObject o = subs.optJSONObject(k);
+                            if (o != null && o.optInt("subId") == sub) {
+                                feats = o.optJSONObject("features");
+                            }
+                        }
+                    }
+                    if (feats != null && feats.optBoolean("tiktokFix")) {
+                        run(svc -> svc.setImsFeature(sub, "tiktokFix:" + code, true));
+                    } else if (lastStatusJson != null) {
+                        render(lastStatusJson);
+                    }
+                });
+                gridRow.addView(tile);
+            }
+            sheet.addView(gridRow);
+        }
+        dialog.setContentView(sheet);
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                    android.graphics.Color.TRANSPARENT));
+        }
+        dialog.show();
     }
 
     private SharedPreferences prefs() {
@@ -1527,20 +1575,44 @@ public class MainActivity extends Activity {
         boolean ok = target != null && target.optBoolean("imsRegistered") && (tech == 1 || tech == 2);
 
         LinearLayout c = card(null);
-        c.setBackground(ok ? aurora(20) : rounded(color(R.color.bad_bg), 20));
         if (target == null) {
             c.addView(text("✗  " + getString(R.string.banner_no_sim), 16, R.color.bad, true));
             return c;
         }
         String simName = target.optString("name");
         String title = getString(ok ? R.string.banner_ok : R.string.banner_bad, simName);
-        c.addView(text((ok ? "✓  " : "✗  ") + title, 17, ok ? R.color.ok : R.color.bad, true));
+        LinearLayout hero = new LinearLayout(this);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        TextView circle = text(ok ? "✓" : "!", 26, R.color.card, true);
+        circle.setGravity(Gravity.CENTER);
+        GradientDrawable circleBg = new GradientDrawable();
+        circleBg.setShape(GradientDrawable.OVAL);
+        circleBg.setColor(color(ok ? R.color.ok : R.color.bad));
+        circle.setBackground(circleBg);
+        hero.addView(circle, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        LinearLayout heroText = new LinearLayout(this);
+        heroText.setOrientation(LinearLayout.VERTICAL);
+        heroText.setPadding(dp(14), 0, 0, 0);
+        heroText.addView(text(title, 19, R.color.text, true));
+        LinearLayout badges = new LinearLayout(this);
+        badges.setPadding(0, dp(6), 0, 0);
+        TextView b1 = badge(target.optBoolean("imsRegistered")
+                ? getString(R.string.badge_ims_on) : getString(R.string.badge_ims_off), ok);
+        badges.addView(b1);
         if (ok) {
-            String via = tech == 2 ? getString(R.string.via_cross_sim, dataSimName) : getString(R.string.via_wifi);
-            TextView t = text(via, 13, R.color.text, false);
-            t.setPadding(0, dp(4), 0, 0);
-            c.addView(t);
+            TextView b2 = badge(tech == 2
+                    ? getString(R.string.via_cross_sim, dataSimName)
+                    : getString(R.string.via_wifi), true);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = dp(6);
+            b2.setLayoutParams(blp);
+            badges.addView(b2);
         }
+        heroText.addView(badges);
+        hero.addView(heroText, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        c.addView(hero);
         for (int i = 0; subs != null && i < subs.length(); i++) {
             JSONObject o = subs.optJSONObject(i);
             if (o == null) continue;
