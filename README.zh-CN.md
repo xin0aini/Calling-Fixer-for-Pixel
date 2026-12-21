@@ -4,11 +4,50 @@
 
 [English](README.md) | 简体中文
 
-**Pixel IMS Next** —— 为 Google Pixel 提供 VoLTE / VoWiFi / VoNR / 跨卡备用通话与运营商 IMS 功能开关，通过 Shizuku 激活，无需 root。包名：`io.github.xin0aini.pixelimsnext`（由上游包名改名而来，无法覆盖安装旧版，安装前请先卸载旧 app）。
+**Pixel IMS Next** —— 为 Google Pixel 提供 VoLTE / VoWiFi / VoNR / 跨卡备用通话与运营商 IMS 功能开关，通过 Shizuku 激活，无需 root。
 
 > 非官方社区项目，与 Google 无关，未获 Google 背书。“Pixel”是 Google LLC 的商标。上游署名与许可证见 [NOTICE.md](NOTICE.md)。
 
 让你的 Pixel 用一张卡的流量，给另一张卡拉起 Wi-Fi 通话。
+
+## 功能介绍
+
+### 跨卡备用通话与 Wi-Fi 通话修复
+
+*上游：[KangweiZhu/Backup-Calling-Fixer-for-Pixel](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel)（MIT）——本项目所基于的原始实现。*
+
+- **一键修复** —— 打开被绑在“自动切换移动数据”上的隐藏“备用通话”（跨卡通话），没连 Wi-Fi 时也能用一张卡的流量给另一张卡拉起 Wi-Fi 通话。
+- **兼容 VPN by Google** —— 让 Wi-Fi 通话组件（iwlan）不走 VPN by Google 的隧道（Pixel 上它会破坏跨卡注册），并在不重启 VPN 的情况下重新注册 IMS。
+- **Wi-Fi 通话开关** —— 为非数据卡打开 Wi-Fi 通话和漫游时 Wi-Fi 通话，两种情况都优先用 Wi-Fi。
+- **地区拒绝诊断** —— 显示 IMS 注册、ePDG 状态、运营商配置是否允许 Wi-Fi 通话 / 跨卡通话、驻留网络（MCC+MNC）与漫游状态，方便把“這個地區不支援 Wi-Fi 通話功能”这类运营商按位置拒绝，与本地开关没开区分开。每次改动都会读回验证并记入日志。
+
+### 运营商 IMS 功能开关（按 SIM）
+
+*功能参考：[4plashy-disprized/pixel-ims-apn-tuner](https://github.com/4plashy-disprized/pixel-ims-apn-tuner)（MIT）与 [ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel)（Apache License 2.0）。未复制任何上游源码；开关均基于公开 Android CarrierConfig 键重新实现。*
+
+每张 SIM 有自己的一组 CarrierConfig 开关，以一份完整期望状态一次性写入，并读回验证：
+
+- **通话：** VoLTE、VoWiFi（Wi-Fi 通话）、VoNR（5G NR 语音）、ViLTE（LTE 视频通话）
+- **补充业务：** UT（IMS 补充业务）、USSD over IMS
+- **跨卡与漫游：** 运营商跨卡 IMS 可用性、漫游时 Wi-Fi 通话的运营商默认值
+- **5G 与显示：** 5G NSA/SA 可用性、5G NR 信号格、LTE+ / 4G 数据图标
+- **APN：** 解锁新增 / 编辑 APN
+- **重置：** 一键清除覆盖，恢复运营商默认
+
+> CarrierConfig 覆盖是整份替换、不是合并，所以不要同时用本 app 和其他 CarrierConfig 工具写入——最后写入的为准。开关打开也不保证运营商提供该服务，实际可用性仍取决于运营商、套餐与设备。
+
+### 网络修复
+
+*功能参考：[ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel)（Apache License 2.0）；全部重新实现，未复制 Apache-2.0 代码。*
+
+- **修复 TikTok 无网络** —— 针对大陆 SIM，覆盖 app 从 CarrierConfig 读取的 SIM 国家码（`sim_country_iso_override_string`）。不改变基带 MCC/MNC，也不改变你的位置。
+- **网络验证修复** —— 把 Android 的联网验证指向可达的端点，修复“已连接但网络受限”，并读回验证。
+
+### 激活与界面
+
+- **Shizuku 激活，无需 root** —— 首屏常驻状态卡片覆盖全部状态：未安装 Shizuku（跳转安装）、未运行（打开 Shizuku）、未授权（请求授权）、已就绪。回到 app 会自动刷新状态并重连。
+- **极光玻璃 UI** —— 深浅双主题，极光渐变状态横幅、玻璃质感卡片、触控区域不小于 48dp。设计参考：[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 与 [apple-design-skill](https://github.com/dickwu/apple-design-skill)（均 MIT，仅设计指导，未包含其代码）。
+- **上游跟踪** —— 上游版本固定在 `docs/upstreams.json`，同步脚本（`tools/sync_upstreams.py`）只查询 GitHub API；上游新功能只需移植进功能目录（`ImsFeatures.java`），不用改 app 结构。见 `docs/ARCHITECTURE.md` 与 `docs/UPSTREAMS.md`。
 
 ## 解决什么问题
 
@@ -117,14 +156,6 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 <img src="docs/backup-calling-fullscreen.png" width="320" alt="控制中心：没连 Wi-Fi，SIM2 显示 Backup Calling">
 
 没连 Wi-Fi（显示“Networks available”），状态栏里 SIM2 显示 *Backup Calling*（文字在滚动），用的是 SIM1 的 5G。
-
-## 合并的 IMS 功能
-
-每张 SIM 的 CarrierConfig 功能开关（VoLTE、VoWiFi、VoNR、ViLTE、UT、USSD
-over IMS、5G NSA/SA、信号格、LTE+ 图标、APN 编辑）、大陆 SIM 的 TikTok
-无网络修复、网络验证修复，以及原有的跨卡 / iwlan VPN 排除 / Wi-Fi 通话
-地区诊断。架构与上游同步流程见 `docs/ARCHITECTURE.md`、`docs/UPSTREAMS.md`，
-来源声明见 `NOTICE.md`。
 
 ## 上游与署名
 
