@@ -6,6 +6,17 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.12 — 2026-12-21
+
+- Base-station block now prefers a forbidden PLMN in the local MCC
+  (rejected fast by the modem) instead of the first SIM forbidden
+  entry, which could be a foreign PLMN the modem searches for
+  until timeout.
+- Network selection calls wait at most 15s in the broker and report
+  pending instead of timing out after 60s.
+- The base-station block switch is always shown for the non-data
+  SIM instead of disappearing while state loads.
+
 ## 0.1.11 — 2026-12-21
 
 - Broker worker now runs on a HandlerThread with a Looper and
