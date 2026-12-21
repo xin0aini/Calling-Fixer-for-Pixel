@@ -4,11 +4,50 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Pixel IMS Next** — VoLTE / VoWiFi / VoNR / Cross-SIM backup calling and carrier IMS feature switches for Google Pixel, via Shizuku, no root. Package: `io.github.xin0aini.pixelimsnext` (renamed from the upstream package; uninstall the old app before installing this one — it cannot upgrade in place).
+**Pixel IMS Next** — VoLTE / VoWiFi / VoNR / Cross-SIM backup calling and carrier IMS feature switches for Google Pixel, via Shizuku, no root.
 
 > Unofficial community project. Not affiliated with or endorsed by Google. "Pixel" is a trademark of Google LLC. See [NOTICE.md](NOTICE.md) for upstream attribution and licenses.
 
 Make your Pixel bring up Wi-Fi Calling on one SIM using the other SIM's mobile data.
+
+## Features
+
+### Cross-SIM backup calling & Wi-Fi Calling fix
+
+*Upstream: [KangweiZhu/Backup-Calling-Fixer-for-Pixel](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel) (MIT) — the original implementation this project is based on.*
+
+- **One-tap fix** — turns on the hidden Backup calling (cross-SIM calling) tied to "Switch mobile data automatically", so one SIM's Wi-Fi Calling comes up over the other SIM's mobile data without Wi-Fi.
+- **VPN by Google compatibility** — keeps the Wi-Fi Calling component (iwlan) out of VPN by Google's tunnel, which Pixel otherwise lets break cross-SIM registration, then re-registers IMS without restarting the VPN.
+- **Wi-Fi Calling switches** — enables Wi-Fi Calling and Wi-Fi Calling while roaming for the non-data SIM, with Wi-Fi preferred in both cases.
+- **Region-rejection diagnosis** — shows IMS registration, ePDG state, whether the carrier config allows Wi-Fi Calling / cross-SIM calling, the serving network (MCC+MNC) and roaming state, so a "Wi-Fi calling is not supported in this area" rejection can be told apart from a local switch being off. Every change is read back and logged as verified or unverified.
+
+### Carrier IMS feature switches (per SIM)
+
+*Feature reference: [4plashy-disprized/pixel-ims-apn-tuner](https://github.com/4plashy-disprized/pixel-ims-apn-tuner) (MIT) and [ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel) (Apache License 2.0). No upstream source code is copied; the switches are reimplemented against public Android CarrierConfig keys.*
+
+Each SIM gets its own CarrierConfig switches, written as one desired-state override and read back for verification:
+
+- **Calling:** VoLTE, VoWiFi (Wi-Fi Calling), VoNR (voice over 5G NR), ViLTE (video over LTE)
+- **Supplementary services:** UT (supplementary services over IMS), USSD over IMS
+- **Cross-SIM & roaming:** carrier cross-SIM IMS availability, carrier default for Wi-Fi Calling while roaming
+- **5G & display:** 5G NSA/SA availability, 5G NR signal bars, LTE+ / 4G data icon
+- **APN:** unlock adding / editing APNs
+- **Reset:** one tap clears the overrides and restores carrier defaults
+
+> CarrierConfig overrides replace rather than merge, so don't write them from this app and another CarrierConfig tool at the same time — the last writer wins. A switch being on also doesn't guarantee the carrier offers the service; availability still depends on your carrier, plan and device.
+
+### Network fixes
+
+*Feature reference: [ryfineZ/carrier-ims-for-pixel](https://github.com/ryfineZ/carrier-ims-for-pixel) (Apache License 2.0); reimplemented from scratch, no Apache-2.0 code copied.*
+
+- **TikTok network fix** — for mainland-China SIMs, overrides the SIM country ISO that apps read from CarrierConfig (`sim_country_iso_override_string`). It does not change the modem MCC/MNC or your location.
+- **Network validation fix** — fixes "connected, no internet" captive-portal checks by pointing Android's connectivity validation at a reachable endpoint, with read-back verification.
+
+### Activation & interface
+
+- **Shizuku activation, no root** — a persistent status card walks through every state: Shizuku not installed (jump to install), not running (open Shizuku), not authorized (request permission), and ready. Returning to the app refreshes the state and reconnects automatically.
+- **Aurora-glass UI** — light and dark themes with an aurora-gradient status banner, glass-style cards, and touch targets of at least 48dp. Design references: [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) and [apple-design-skill](https://github.com/dickwu/apple-design-skill) (both MIT, design guidance only, no code included).
+- **Upstream tracking** — upstream versions are pinned in `docs/upstreams.json` with a sync script (`tools/sync_upstreams.py`) that only queries the GitHub API, so new upstream features can be ported into the feature catalog (`ImsFeatures.java`) without restructuring the app. See `docs/ARCHITECTURE.md` and `docs/UPSTREAMS.md`.
 
 ## The problem
 
@@ -117,15 +156,6 @@ Not affiliated with or endorsed by Google. Pixel is a trademark of Google LLC. T
 <img src="docs/backup-calling-fullscreen.png" width="320" alt="Control center: Wi-Fi not connected, SIM2 showing Backup Calling">
 
 Wi-Fi isn't connected ("Networks available"), and the status bar shows SIM2's *Backup Calling* (scrolling text) running over SIM1's 5G.
-
-## Merged IMS features
-
-Per-SIM CarrierConfig feature switches (VoLTE, VoWiFi, VoNR, ViLTE, UT, USSD
-over IMS, 5G NSA/SA, signal bars, LTE+ icon, APN editing), a TikTok network
-fix for mainland-China SIMs, and a captive-portal network-validation fix,
-alongside the original cross-SIM / iwlan VPN-exclusion / Wi-Fi Calling
-diagnosis. Architecture and upstream-sync process: `docs/ARCHITECTURE.md`,
-`docs/UPSTREAMS.md`; attribution: `NOTICE.md`.
 
 ## Upstream & attribution
 
