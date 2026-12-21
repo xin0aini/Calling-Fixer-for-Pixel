@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private int selectedTab;
     private boolean autoApplyPending;
     private boolean autoAppliedThisSession;
+    private boolean settingsRunning;
     private TextView logView;
     private String carrierCsv = "";
     private IPrivService service;
@@ -341,7 +342,7 @@ public class MainActivity extends Activity {
                     String feat = featureLabel(e.optString("feature"));
                     boolean on = e.optBoolean("enabled");
                     if (error != null) {
-                        line = getString(R.string.log_setting_failed, sim, error);
+                        line = getString(R.string.log_setting_failed, sim + " " + feat, error);
                     } else if (!e.optBoolean("verified", true)) {
                         line = getString(R.string.log_feature_unverified, sim, feat);
                     } else {
@@ -368,7 +369,18 @@ public class MainActivity extends Activity {
             }
             b.append(line).append('\n');
         }
-        return b.toString().trim();
+        // Collapse consecutive identical lines (e.g. the same error for every feature).
+        String[] lines = b.toString().trim().split("\n");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            int count = 1;
+            while (i + count < lines.length && lines[i + count].equals(lines[i])) count++;
+            out.append(lines[i]);
+            if (count > 1) out.append(" ×").append(count);
+            out.append('\n');
+            i += count - 1;
+        }
+        return out.toString().trim();
     }
 
     private String simName(int subId) {
@@ -1037,16 +1049,28 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** Factory-restore events for every setting this app manages. */
+    /**
+     * Factory-restore events for every setting this app manages. IMS overrides are
+     * reset first for every SIM; if that fails, abort before touching any calling
+     * toggle so a broken override path cannot leave backup calling switched off.
+     */
     private JSONArray factoryEvents(IPrivService svc, JSONObject status) throws Exception {
         JSONArray all = new JSONArray();
         JSONArray subs = status == null ? null : status.optJSONArray("subs");
         for (int i = 0; subs != null && i < subs.length(); i++) {
             JSONObject o = subs.optJSONObject(i);
             if (o == null) continue;
+            mergeEvents(all, svc.resetImsFeatures(o.optInt("subId")));
+        }
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i);
+            if (e != null && e.has("error")) return all;
+        }
+        for (int i = 0; subs != null && i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o == null) continue;
             int sub = o.optInt("subId");
             boolean isData = o.optBoolean("isDefaultData");
-            mergeEvents(all, svc.resetImsFeatures(sub));
             mergeEvents(all, svc.setCrossSim(sub, false));
             if (!isData) {
                 mergeEvents(all, svc.setAutoDataSwitch(sub, false));
@@ -1059,30 +1083,42 @@ public class MainActivity extends Activity {
         return all;
     }
 
+    private static boolean hasError(JSONArray events) {
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject e = events.optJSONObject(i);
+            if (e != null && e.has("error")) return true;
+        }
+        return false;
+    }
+
     /**
      * Optionally factory-restores first, then replays a settings snapshot. With force,
      * every saved value is written even if it looks already in effect (needed right after
      * a factory restore, when the cached status no longer matches reality).
      */
     private void runSettings(JSONObject last, boolean factoryFirst, boolean force) {
+        if (settingsRunning) return;
         IPrivService svc = service;
         if (svc == null) {
             connectShizuku();
             return;
         }
+        settingsRunning = true;
         JSONObject status = lastStatusJson;
         logView.setText(R.string.running);
         executor.execute(() -> {
             JSONArray all = new JSONArray();
             String failure = null;
             try {
+                boolean factoryFailed = false;
                 if (factoryFirst) {
                     JSONArray factory = factoryEvents(svc, status);
                     for (int i = 0; i < factory.length(); i++) {
                         all.put(factory.optJSONObject(i));
                     }
+                    factoryFailed = hasError(factory);
                 }
-                if (last != null) {
+                if (last != null && !factoryFailed) {
                     JSONArray curSubs = status == null ? null : status.optJSONArray("subs");
                     JSONObject savedSubs = last.optJSONObject("subs");
                     if (savedSubs != null) {
@@ -1174,6 +1210,7 @@ public class MainActivity extends Activity {
                     : all.length() == 0 ? getString(R.string.log_auto_apply_done)
                     : formatEvents(all);
             main.post(() -> {
+                settingsRunning = false;
                 logView.setText(log);
                 lastStatus = null;
                 refresh();

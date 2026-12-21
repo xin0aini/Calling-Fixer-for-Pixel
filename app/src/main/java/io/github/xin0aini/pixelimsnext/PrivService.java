@@ -5,12 +5,14 @@ import android.os.IBinder;
 import android.os.PersistableBundle;
 import android.telephony.SubscriptionInfo;
 import android.telephony.TelephonyManager;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -146,6 +148,58 @@ public class PrivService extends IPrivService.Stub {
         return call(imsManager, "getImsMmTelManager", subId);
     }
 
+    // ---- instrumentation broker (CVE-2025-48617 shell restriction workaround) ----
+
+    /**
+     * Runs BrokerInstrumentation under this app's own uid via shell. The broker adopts
+     * the shell permission identity, so overrideConfig / VoWiFi setters work even though
+     * direct calls from this shell process are rejected. Returns the result bundle as
+     * JSON (ok / verified / wfcEnabled / wfcRoamingEnabled / error).
+     */
+    private static JSONObject brokerCall(String... keyValues) {
+        StringBuilder cmd = new StringBuilder("am instrument -w --no-restart");
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            String value = keyValues[i + 1];
+            if (!value.matches("[A-Za-z0-9_+\\-/=]+")) {
+                throw new IllegalArgumentException("bad broker arg " + keyValues[i]);
+            }
+            cmd.append(" -e ").append(keyValues[i]).append(' ').append(value);
+        }
+        cmd.append(' ').append(BuildConfig.APPLICATION_ID).append("/.BrokerInstrumentation");
+        String out = exec(cmd.toString());
+        JSONObject result = new JSONObject();
+        try {
+            for (String line : out.split("\n")) {
+                String prefix = "INSTRUMENTATION_RESULT: ";
+                if (!line.startsWith(prefix)) continue;
+                String kv = line.substring(prefix.length());
+                int eq = kv.indexOf('=');
+                if (eq > 0) result.put(kv.substring(0, eq), kv.substring(eq + 1).trim());
+            }
+            if (!result.has("ok")) {
+                result.put("ok", "false");
+                String tail = out.trim();
+                if (tail.length() > 300) tail = tail.substring(tail.length() - 300);
+                result.put("error", "broker failed: " + tail.replace('\n', ' '));
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    private static boolean brokerOk(JSONObject result) {
+        return "true".equals(result.optString("ok"));
+    }
+
+    private static String encodeDesired(Map<String, Boolean> desired) throws Exception {
+        JSONObject obj = new JSONObject();
+        for (Map.Entry<String, Boolean> e : desired.entrySet()) {
+            obj.put(e.getKey(), e.getValue());
+        }
+        return Base64.encodeToString(obj.toString().getBytes(StandardCharsets.UTF_8),
+                Base64.URL_SAFE | Base64.NO_WRAP);
+    }
+
     // ---- status ----
 
     @Override
@@ -236,18 +290,13 @@ public class PrivService extends IPrivService.Stub {
                 } catch (Throwable t) {
                     o.put("servingError", err(t));
                 }
-                try {
-                    Object mm = mmTel(sub);
-                    o.put("wfcEnabled", (Boolean) call(mm, "isVoWiFiSettingEnabled"));
-                    o.put("wfcRoamingEnabled",
-                            (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
-                    o.put("wfcMode", (Integer) call(mm, "getVoWiFiModeSetting"));
-                    o.put("wfcRoamingMode",
-                            (Integer) call(mm, "getVoWiFiRoamingModeSetting"));
-                } catch (Throwable ignored) {
-                    // Some SIMs (e.g. the data SIM) throw inside ImsManager on current
-                    // builds. The Wi-Fi Calling switches simply stay hidden for that
-                    // SIM; do not surface a raw error in the UI.
+                JSONObject wfc = wfcState(sub);
+                if (wfc != null) {
+                    try {
+                        o.put("wfcEnabled", wfc.optBoolean("wfcEnabled"));
+                        o.put("wfcRoamingEnabled", wfc.optBoolean("wfcRoamingEnabled"));
+                    } catch (Exception ignored) {
+                    }
                 }
                 JSONObject iw = iwlan.optJSONObject(String.valueOf(sub));
                 if (iw != null) o.put("iwlan", iw);
@@ -276,6 +325,58 @@ public class PrivService extends IPrivService.Stub {
             }
         }
         return s.toString();
+    }
+
+    private static final Map<Integer, JSONObject> wfcCache = new HashMap<>();
+    private static final Map<Integer, Long> wfcCacheAt = new HashMap<>();
+
+    /**
+     * Wi-Fi Calling switch state for a SIM. Direct ImsMmTelManager access from this
+     * shell process throws on current builds (TelephonyServiceManager NPE), so fall
+     * back to the instrumentation broker. Cached briefly because status polls often.
+     */
+    private JSONObject wfcState(int subId) {
+        long now = System.currentTimeMillis();
+        Long at = wfcCacheAt.get(subId);
+        if (at != null && now - at < 30000 && wfcCache.containsKey(subId)) {
+            return wfcCache.get(subId);
+        }
+        JSONObject state = null;
+        try {
+            Object mm = mmTel(subId);
+            state = new JSONObject();
+            state.put("wfcEnabled", (Boolean) call(mm, "isVoWiFiSettingEnabled"));
+            state.put("wfcRoamingEnabled",
+                    (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
+        } catch (Throwable ignored) {
+            JSONObject r = brokerCall("op", "wfcGet", "subId", String.valueOf(subId));
+            if (brokerOk(r)) {
+                try {
+                    state = new JSONObject();
+                    state.put("wfcEnabled", Boolean.parseBoolean(r.optString("wfcEnabled")));
+                    state.put("wfcRoamingEnabled",
+                            Boolean.parseBoolean(r.optString("wfcRoamingEnabled")));
+                } catch (Exception ignored2) {
+                    state = null;
+                }
+            }
+        }
+        wfcCache.put(subId, state);
+        wfcCacheAt.put(subId, now);
+        return state;
+    }
+
+    private void cacheWfcState(int subId, JSONObject brokerResult) {
+        try {
+            JSONObject state = new JSONObject();
+            state.put("wfcEnabled",
+                    Boolean.parseBoolean(brokerResult.optString("wfcEnabled")));
+            state.put("wfcRoamingEnabled",
+                    Boolean.parseBoolean(brokerResult.optString("wfcRoamingEnabled")));
+            wfcCache.put(subId, state);
+            wfcCacheAt.put(subId, System.currentTimeMillis());
+        } catch (Exception ignored) {
+        }
     }
 
     /** Parses per-slot provider sections of the iwlan data service dump, keyed by subId. */
@@ -493,9 +594,18 @@ public class PrivService extends IPrivService.Stub {
             }
             boolean verified = (Boolean) call(mm, "isVoWiFiSettingEnabled") == enabled
                     && (!enabled || (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled"));
+            wfcCache.remove(subId);
             return event("wfc", "subId", subId, "enabled", enabled, "verified", verified);
         } catch (Throwable t) {
-            return event("wfc", "subId", subId, "enabled", enabled, "error", err(t));
+            JSONObject r = brokerCall("op", "wfcSet", "subId", String.valueOf(subId),
+                    "enabled", String.valueOf(enabled));
+            if (brokerOk(r)) {
+                cacheWfcState(subId, r);
+                return event("wfc", "subId", subId, "enabled", enabled,
+                        "verified", "true".equals(r.optString("verified")));
+            }
+            return event("wfc", "subId", subId, "enabled", enabled,
+                    "error", r.optString("error", err(t)));
         }
     }
 
@@ -508,11 +618,19 @@ public class PrivService extends IPrivService.Stub {
             }
             boolean verified =
                     (Boolean) call(mm, "isVoWiFiRoamingSettingEnabled") == enabled;
+            wfcCache.remove(subId);
             return event("wfcRoaming", "subId", subId, "enabled", enabled,
                     "verified", verified);
         } catch (Throwable t) {
+            JSONObject r = brokerCall("op", "wfcRoamingSet", "subId",
+                    String.valueOf(subId), "enabled", String.valueOf(enabled));
+            if (brokerOk(r)) {
+                cacheWfcState(subId, r);
+                return event("wfcRoaming", "subId", subId, "enabled", enabled,
+                        "verified", "true".equals(r.optString("verified")));
+            }
             return event("wfcRoaming", "subId", subId, "enabled", enabled,
-                    "error", err(t));
+                    "error", r.optString("error", err(t)));
         }
     }
 
@@ -556,12 +674,25 @@ public class PrivService extends IPrivService.Stub {
             }
             desired.put(featureId, enabled);
             PersistableBundle bundle = ImsFeatures.bundleFor(desired);
+            boolean verified;
             try {
-                call(carrierConfigLoader(), "overrideConfig", subId, bundle, true);
-            } catch (NoSuchMethodException e) {
-                call(carrierConfigLoader(), "overrideConfig", subId, bundle);
+                try {
+                    call(carrierConfigLoader(), "overrideConfig", subId, bundle, true);
+                } catch (NoSuchMethodException e) {
+                    call(carrierConfigLoader(), "overrideConfig", subId, bundle);
+                }
+                verified = feature.isOn(effectiveConfig(subId)) == enabled;
+            } catch (Throwable direct) {
+                // CVE-2025-48617: overrideConfig is blocked for the shell uid. Retry
+                // through the instrumentation broker (app uid + adopted shell identity).
+                JSONObject r = brokerCall("op", "override", "subId", String.valueOf(subId),
+                        "feature", featureId, "enabled", String.valueOf(enabled),
+                        "desired", encodeDesired(desired));
+                if (!brokerOk(r)) {
+                    throw new IllegalStateException(r.optString("error", err(direct)));
+                }
+                verified = "true".equals(r.optString("verified"));
             }
-            boolean verified = feature.isOn(effectiveConfig(subId)) == enabled;
             return event("imsFeature", "subId", subId, "feature", featureId,
                     "enabled", enabled, "verified", verified);
         } catch (Throwable t) {
@@ -580,9 +711,16 @@ public class PrivService extends IPrivService.Stub {
         try {
             desiredFeatures.remove(subId);
             try {
-                call(carrierConfigLoader(), "overrideConfig", subId, null, true);
-            } catch (NoSuchMethodException e) {
-                call(carrierConfigLoader(), "overrideConfig", subId, null);
+                try {
+                    call(carrierConfigLoader(), "overrideConfig", subId, null, true);
+                } catch (NoSuchMethodException e) {
+                    call(carrierConfigLoader(), "overrideConfig", subId, null);
+                }
+            } catch (Throwable direct) {
+                JSONObject r = brokerCall("op", "reset", "subId", String.valueOf(subId));
+                if (!brokerOk(r)) {
+                    throw new IllegalStateException(r.optString("error", err(direct)));
+                }
             }
             return new JSONArray().put(event("resetImsFeatures", "subId", subId)).toString();
         } catch (Throwable t) {

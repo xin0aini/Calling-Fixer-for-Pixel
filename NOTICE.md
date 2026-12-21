@@ -33,5 +33,10 @@ the following upstream projects:
   https://github.com/nextlevelbuilder/ui-ux-pro-max-skill and
   apple-design-skill (MIT) — https://github.com/dickwu/apple-design-skill
 
+- **Instrumentation-broker technique** for the CVE-2025-48617
+  `overrideConfig` shell restriction, as popularized by Pixel IMS
+  (kyujin-cho/pixel-volte-patch). `BrokerInstrumentation.java` is an
+  original implementation of that mechanism; no source code was copied.
+
 Shizuku (https://shizuku.rikka.app/) is used at runtime for privilege
 activation and is not bundled with this project.
