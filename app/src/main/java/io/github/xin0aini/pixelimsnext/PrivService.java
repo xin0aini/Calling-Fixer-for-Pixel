@@ -198,7 +198,11 @@ public class PrivService extends IPrivService.Stub {
             cmd.append(" -e ").append(keyValues[i]).append(' ').append(value);
         }
         cmd.append(' ').append(BuildConfig.APPLICATION_ID).append("/.BrokerInstrumentation");
-        String out = execTimeout(cmd.toString(), 25);
+        int timeout = 25;
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            if ("op".equals(kv[i]) && "netBlockSet".equals(kv[i + 1])) timeout = 60;
+        }
+        String out = execTimeout(cmd.toString(), timeout);
         JSONObject result = new JSONObject();
         try {
             for (String line : out.split("\n")) {

@@ -38,6 +38,13 @@ public class BrokerInstrumentation extends Instrumentation {
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        // The broker shares the app process; telephony calls (manual network
+        // selection especially) can block for seconds, so never run them on
+        // the main thread or the UI ANRs and instrumentation is killed.
+        new Thread(() -> execute(arguments)).start();
+    }
+
+    private void execute(Bundle arguments) {
         Bundle result = new Bundle();
         try {
             getUiAutomation().adoptShellPermissionIdentity(
