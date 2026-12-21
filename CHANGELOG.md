@@ -6,6 +6,10 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.26
+
+- 界面细化：高 DPI 屏幕加大边距防过宽；Shizuku 状态缩为标题旁小徽章（仅主页，点按激活）；启用已选/恢复原厂并排；主页横幅显示双卡全部生效功能；开关行改为浅色圆角矩形底；选项卡切换平移过渡动画。
+
 ## 0.1.25
 
 - 界面重新设计：暖瓷白仪表盘风格（大圆角卡片、珊瑚红强调、胶囊选项卡），与上游界面区分。

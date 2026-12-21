@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private LinearLayout content;
-    private LinearLayout shizukuCard;
+    private TextView shizukuBadge;
     private final List<TextView> tabViews = new ArrayList<>();
     private int selectedTab;
     private boolean autoApplyPending;
@@ -200,55 +200,42 @@ public class MainActivity extends Activity {
         Shizuku.bindUserService(serviceArgs, connection);
     }
 
-    /** Four-state Shizuku activation card, always visible at the top. */
+    /** Compact Shizuku badge beside the title; tap runs the needed activation step. */
     private void updateShizukuCard() {
-        if (shizukuCard == null) return;
+        if (shizukuBadge == null) return;
         main.post(() -> {
-            shizukuCard.removeAllViews();
             boolean installed = shizukuInstalled();
             boolean running = installed && Shizuku.pingBinder();
             boolean granted = running
                     && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
             boolean ready = granted && service != null;
-            LinearLayout head = new LinearLayout(this);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            head.addView(text(getString(R.string.shizuku_title), 16, R.color.text, true),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             int stateRes = !installed ? R.string.shizuku_state_missing
                     : !running ? R.string.shizuku_state_stopped
                     : !granted ? R.string.shizuku_state_unauthorized
                     : R.string.shizuku_state_ready;
-            head.addView(badge(getString(stateRes), ready || granted));
-            shizukuCard.addView(head);
-            int hintRes = !installed ? R.string.shizuku_hint_missing
-                    : !running ? R.string.shizuku_hint_stopped
-                    : !granted ? R.string.shizuku_hint_unauthorized
-                    : R.string.shizuku_hint_ready;
-            TextView hint = text(getString(hintRes), 13, R.color.subtext, false);
-            hint.setPadding(0, dp(4), 0, 0);
-            shizukuCard.addView(hint);
-            if (!installed) {
-                shizukuCard.addView(button(getString(R.string.shizuku_install), true, () -> {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse("market://details?id=" + SHIZUKU_PACKAGE)));
-                    } catch (Exception e) {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
-                                "https://play.google.com/store/apps/details?id="
-                                        + SHIZUKU_PACKAGE)));
-                    }
-                }));
-            } else if (!running) {
-                shizukuCard.addView(button(getString(R.string.shizuku_open), true, () -> {
-                    Intent launch = getPackageManager()
-                            .getLaunchIntentForPackage(SHIZUKU_PACKAGE);
-                    if (launch != null) startActivity(launch);
-                }));
-            } else if (!granted) {
-                shizukuCard.addView(button(getString(R.string.shizuku_grant), true,
-                        () -> Shizuku.requestPermission(SHIZUKU_REQUEST)));
-            }
+            shizukuBadge.setText("Shizuku · " + getString(stateRes));
+            shizukuBadge.setTextColor(color(ready || granted ? R.color.ok : R.color.bad));
+            shizukuBadge.setBackground(rounded(
+                    color(ready || granted ? R.color.ok_bg : R.color.bad_bg), 12));
+            shizukuBadge.setVisibility(selectedTab == 0 ? View.VISIBLE : View.GONE);
         });
+    }
+
+    private void shizukuAction() {
+        if (!shizukuInstalled()) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("market://details?id=" + SHIZUKU_PACKAGE)));
+            } catch (Exception e) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://play.google.com/store/apps/details?id=" + SHIZUKU_PACKAGE)));
+            }
+        } else if (!Shizuku.pingBinder()) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(SHIZUKU_PACKAGE);
+            if (launch != null) startActivity(launch);
+        } else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            Shizuku.requestPermission(SHIZUKU_REQUEST);
+        }
     }
 
     // ---- service calls ----
@@ -551,8 +538,14 @@ public class MainActivity extends Activity {
                            Consumer<Boolean> recorder) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
-        row.setMinimumHeight(dp(48));
+        row.setBackground(rounded(color(R.color.accent_bg), 20));
+        row.setPadding(dp(16), dp(10), dp(12), dp(10));
+        row.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        rowLp.bottomMargin = dp(4);
+        row.setLayoutParams(rowLp);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(label, 15, R.color.text, false));
@@ -578,8 +571,14 @@ public class MainActivity extends Activity {
                                 Consumer<Boolean> action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
-        row.setMinimumHeight(dp(48));
+        row.setBackground(rounded(color(R.color.accent_bg), 20));
+        row.setPadding(dp(16), dp(10), dp(12), dp(10));
+        row.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        rowLp.bottomMargin = dp(4);
+        row.setLayoutParams(rowLp);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(label, 15, R.color.text, false));
@@ -697,18 +696,36 @@ public class MainActivity extends Activity {
 
     // ---- layout ----
 
+    /** High-density screens get wider margins so cards do not stretch edge to edge. */
+    private int sidePadding() {
+        int dpi = getResources().getDisplayMetrics().densityDpi;
+        return dp(dpi >= 480 ? 28 : dpi >= 400 ? 22 : 16);
+    }
+
     private View buildShell() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(color(R.color.bg));
-        root.setPadding(dp(16), dp(8), dp(16), dp(10));
+        int side = sidePadding();
+        root.setPadding(side, dp(8), side, dp(10));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), dp(8), 0, dp(12));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(text(getString(R.string.app_name), 30, R.color.text, true));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(text(getString(R.string.app_name), 30, R.color.text, true));
+        shizukuBadge = badge("Shizuku", false);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeLp.leftMargin = dp(10);
+        shizukuBadge.setLayoutParams(badgeLp);
+        shizukuBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        shizukuBadge.setOnClickListener(v -> shizukuAction());
+        titleRow.addView(shizukuBadge);
+        titles.addView(titleRow);
         titles.addView(text(getString(R.string.app_subtitle), 13, R.color.subtext, false));
         header.addView(titles,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -726,8 +743,6 @@ public class MainActivity extends Activity {
         header.addView(refresh);
         root.addView(header);
 
-        shizukuCard = card(null);
-        root.addView(shizukuCard);
 
         LinearLayout scrollContent = new LinearLayout(this);
         scrollContent.setOrientation(LinearLayout.VERTICAL);
@@ -743,8 +758,9 @@ public class MainActivity extends Activity {
         root.addView(buildTabBar());
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-            v.setPadding(dp(16) + bars.left, dp(8) + bars.top,
-                    dp(16) + bars.right, dp(10) + bars.bottom);
+            int pad = sidePadding();
+            v.setPadding(pad + bars.left, dp(8) + bars.top,
+                    pad + bars.right, dp(10) + bars.bottom);
             return WindowInsets.CONSUMED;
         });
         return root;
@@ -772,10 +788,15 @@ public class MainActivity extends Activity {
             final int index = i;
             tab.setOnClickListener(v -> {
                 if (selectedTab == index) return;
+                int direction = index > selectedTab ? 1 : -1;
                 selectedTab = index;
                 updateTabBar();
+                updateShizukuCard();
                 if (lastStatusJson != null && !lastStatusJson.has("error")) {
                     render(lastStatusJson);
+                    content.setTranslationX(direction * dp(48));
+                    content.setAlpha(0f);
+                    content.animate().translationX(0).alpha(1f).setDuration(220).start();
                 }
             });
             tabViews.add(tab);
@@ -870,7 +891,7 @@ public class MainActivity extends Activity {
 
         updateTabBar();
         if (selectedTab == 0) {
-            content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan));
+            content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan, subs));
             content.addView(buildQuickCard(s, subs));
             content.addView(buildNetworkCard(s));
             content.addView(buildVpnCard(s, vpns));
@@ -909,8 +930,20 @@ public class MainActivity extends Activity {
      */
     private View buildQuickCard(JSONObject s, JSONArray subs) {
         LinearLayout c = card(getString(R.string.quick_title));
-        c.addView(button(getString(R.string.enable_selected), true, this::enableSelected));
-        c.addView(button(getString(R.string.factory_reset), false, this::confirmFactoryReset));
+        LinearLayout btnRow = new LinearLayout(this);
+        Button enable = button(getString(R.string.enable_selected), true, this::enableSelected);
+        Button factory = button(getString(R.string.factory_reset), false, this::confirmFactoryReset);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(52), 1);
+        half.topMargin = dp(8);
+        half.rightMargin = dp(6);
+        enable.setLayoutParams(half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, dp(52), 1);
+        half2.leftMargin = dp(6);
+        half2.topMargin = dp(8);
+        factory.setLayoutParams(half2);
+        btnRow.addView(enable);
+        btnRow.addView(factory);
+        c.addView(btnRow);
         c.addView(divider());
 
         JSONObject dataSim = null;
@@ -987,8 +1020,14 @@ public class MainActivity extends Activity {
     private View countryRow(int sub) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
-        row.setMinimumHeight(dp(48));
+        row.setBackground(rounded(color(R.color.accent_bg), 20));
+        row.setPadding(dp(16), dp(10), dp(12), dp(10));
+        row.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        rowLp.bottomMargin = dp(4);
+        row.setLayoutParams(rowLp);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(getString(R.string.tiktok_country), 15, R.color.text, false));
@@ -1483,7 +1522,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private View buildBanner(JSONObject target, String dataSimName, boolean vpnBlocksIwlan) {
+    private View buildBanner(JSONObject target, String dataSimName, boolean vpnBlocksIwlan, JSONArray subs) {
         int tech = target == null ? -1 : target.optInt("imsTech", -1);
         boolean ok = target != null && target.optBoolean("imsRegistered") && (tech == 1 || tech == 2);
 
@@ -1501,6 +1540,20 @@ public class MainActivity extends Activity {
             TextView t = text(via, 13, R.color.text, false);
             t.setPadding(0, dp(4), 0, 0);
             c.addView(t);
+        }
+        for (int i = 0; subs != null && i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o == null) continue;
+            String eff = o.optString("effectiveFeatures", "");
+            if (eff.isEmpty()) continue;
+            StringBuilder names = new StringBuilder();
+            for (String id : eff.split(",")) {
+                if (names.length() > 0) names.append(" · ");
+                names.append(featureShortLabel(id.trim()));
+            }
+            TextView line = text(o.optString("name") + ": " + names, 12, R.color.ok, true);
+            line.setPadding(0, dp(6), 0, 0);
+            c.addView(line);
         }
 
         // Registration alone does not prove calls will go through: a carrier can still
