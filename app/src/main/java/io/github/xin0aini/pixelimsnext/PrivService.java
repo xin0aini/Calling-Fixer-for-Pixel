@@ -367,6 +367,7 @@ public class PrivService extends IPrivService.Stub {
             s.put("vpns", parseVpns(conn));
             s.put("captivePortalFix", exec(
                     "settings get global captive_portal_https_url").contains("google.cn"));
+            s.put("hideVpnIcon", iconBlacklist().contains("vpn"));
 
             try {
                 List<String> excluded = exclusionList();
@@ -1092,6 +1093,40 @@ public class PrivService extends IPrivService.Stub {
         boolean verified = exec("settings get global captive_portal_https_url")
                 .contains("google.cn") == enabled;
         return new JSONArray().put(event("captivePortalFix", "enabled", enabled,
+                "verified", verified)).toString();
+    }
+
+    /** Current icon_blacklist entries; unset means the framework defaults. */
+    private java.util.List<String> iconBlacklist() {
+        String raw = exec("settings get secure icon_blacklist").trim();
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (raw.isEmpty() || raw.equals("null")) {
+            out.add("rotate");
+            out.add("headset");
+            return out;
+        }
+        for (String part : raw.split(",")) {
+            String v = part.trim();
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
+    }
+
+    /**
+     * Hide/show the status-bar VPN key icon via icon_blacklist, preserving any
+     * other hidden icons. Only the icon is hidden; the VPN itself is untouched.
+     */
+    @Override
+    public String setHideVpnIcon(boolean enabled) {
+        java.util.List<String> list = iconBlacklist();
+        if (enabled) {
+            if (!list.contains("vpn")) list.add("vpn");
+        } else {
+            list.remove("vpn");
+        }
+        exec("settings put secure icon_blacklist " + String.join(",", list));
+        boolean verified = iconBlacklist().contains("vpn") == enabled;
+        return new JSONArray().put(event("hideVpnIcon", "enabled", enabled,
                 "verified", verified)).toString();
     }
 
