@@ -181,8 +181,4 @@
     <string name="badge_ims_on">IMS 已注册</string>
     <string name="badge_ims_off">IMS 未注册</string>
     <string name="theme">主题</string>
-    <string name="hide_vpn_icon">隐藏 VPN 钥匙图标</string>
-    <string name="hide_vpn_icon_hint">只隐藏状态栏的钥匙图标，不影响 VPN 本身</string>
-    <string name="log_hide_vpn_icon_on">已隐藏 VPN 钥匙图标</string>
-    <string name="log_hide_vpn_icon_off">已显示 VPN 钥匙图标</string>
 </resources>
