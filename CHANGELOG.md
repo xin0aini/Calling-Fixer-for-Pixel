@@ -6,7 +6,7 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
-## 未发布
+## 0.1.29 — 2026-12-23
 
 - 新增「隐藏 VPN 钥匙图标」开关（网络与显示卡）：经 icon_blacklist 隐藏状态栏钥匙图标，保留其他已隐藏图标，纳入自动启用与恢复原厂。
 
