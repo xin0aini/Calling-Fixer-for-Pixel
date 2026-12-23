@@ -404,6 +404,10 @@ public class MainActivity extends Activity {
                     line = getString(e.optBoolean("enabled")
                             ? R.string.log_captive_on : R.string.log_captive_off);
                     break;
+                case "hideVpnIcon":
+                    line = getString(e.optBoolean("enabled")
+                            ? R.string.log_hide_vpn_icon_on : R.string.log_hide_vpn_icon_off);
+                    break;
                 case "readSims":
                     line = getString(R.string.log_read_sims_failed, error);
                     break;
@@ -1439,6 +1443,7 @@ public class MainActivity extends Activity {
             JSONObject global = new JSONObject();
             global.put("iwlanExcluded", s.optBoolean("vpnByGoogleExcludesIwlan"));
             global.put("captivePortalFix", s.optBoolean("captivePortalFix"));
+            global.put("hideVpnIcon", s.optBoolean("hideVpnIcon"));
             last.put("global", global);
             JSONObject subs = new JSONObject();
             JSONArray arr = s.optJSONArray("subs");
@@ -1559,6 +1564,7 @@ public class MainActivity extends Activity {
             }
         }
         mergeEvents(all, svc.setCaptivePortalFix(false));
+        mergeEvents(all, svc.setHideVpnIcon(false));
         mergeEvents(all, svc.setIwlanExcluded(false));
         return all;
     }
@@ -1704,6 +1710,12 @@ public class MainActivity extends Activity {
                                         != global.optBoolean("captivePortalFix")))) {
                             mergeEvents(all, svc.setCaptivePortalFix(
                                     global.optBoolean("captivePortalFix")));
+                        }
+                        if (global.has("hideVpnIcon") && (force || (status != null
+                                && status.optBoolean("hideVpnIcon")
+                                        != global.optBoolean("hideVpnIcon")))) {
+                            mergeEvents(all, svc.setHideVpnIcon(
+                                    global.optBoolean("hideVpnIcon")));
                         }
                         if (global.has("iwlanExcluded") && (force || (status != null
                                 && status.optBoolean("vpnByGoogleExcludesIwlan")
@@ -1939,6 +1951,11 @@ public class MainActivity extends Activity {
                 s.optBoolean("captivePortalFix"),
                 (svc, on) -> svc.setCaptivePortalFix(on),
                 on -> recordGlobal("captivePortalFix", on)));
+        c.addView(switchRow(getString(R.string.hide_vpn_icon),
+                getString(R.string.hide_vpn_icon_hint),
+                s.optBoolean("hideVpnIcon"),
+                (svc, on) -> svc.setHideVpnIcon(on),
+                on -> recordGlobal("hideVpnIcon", on)));
         return c;
     }
 
