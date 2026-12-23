@@ -184,8 +184,4 @@
     <string name="badge_ims_on">IMS registered</string>
     <string name="badge_ims_off">IMS not registered</string>
     <string name="theme">Theme</string>
-    <string name="hide_vpn_icon">Hide VPN key icon</string>
-    <string name="hide_vpn_icon_hint">Hides the key icon in the status bar only; the VPN itself keeps working</string>
-    <string name="log_hide_vpn_icon_on">VPN key icon hidden</string>
-    <string name="log_hide_vpn_icon_off">VPN key icon shown</string>
 </resources>
