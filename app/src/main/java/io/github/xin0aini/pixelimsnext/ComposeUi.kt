@@ -1001,7 +1001,7 @@ object ComposeUi {
         "wfcRoamingCarrier" -> Icons.Filled.Public
         "ussdIms" -> Icons.Filled.Dialpad
         "nrSa", "nrSignalBars" -> Icons.Filled.SignalCellularAlt
-        "ltePlus" -> Icons.Filled.FourGMobiledata
+        "ltePlus" -> Icons.Filled.SignalCellularAlt
         "apnEdit" -> Icons.Filled.Router
         "tiktokFix" -> Icons.Filled.MusicNote
         else -> Icons.Filled.Tune
@@ -1021,7 +1021,7 @@ object ComposeUi {
                 Text(stringResource(R.string.log_title), fontSize = 17.sp,
                     fontWeight = FontWeight.Bold, color = p.text)
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(state, Modifier.weight(1f, fill = false)) {
+                LazyColumn(Modifier.weight(1f, fill = false), state = state) {
                     itemsIndexed(lines) { _, line ->
                         Text(line, fontSize = 12.sp, color = p.sub,
                             fontFamily = FontFamily.Monospace,
