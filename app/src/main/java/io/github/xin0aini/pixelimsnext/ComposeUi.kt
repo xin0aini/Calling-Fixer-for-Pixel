@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,6 +92,11 @@ object ComposeUi {
             sub = if (night) Color(0xFFB8A8AE) else Color(0xFF8A767E),
             ok = Color(0xFF1FA463), bad = Color(0xFFD64541), night = night
         )
+    }
+
+    /** Non-composable entry point callable from Java. */
+    @JvmStatic fun setAppContent(activity: MainActivity) {
+        activity.setContent { App(activity) }
     }
 
     @Composable

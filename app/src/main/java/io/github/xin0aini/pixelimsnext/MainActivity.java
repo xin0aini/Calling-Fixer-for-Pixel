@@ -2,7 +2,6 @@ package io.github.xin0aini.pixelimsnext;
 
 import android.annotation.TargetApi;
 import androidx.activity.ComponentActivity;
-import androidx.activity.compose.setContent;
 import android.app.AlertDialog;
 import android.app.LocaleManager;
 import android.content.ComponentName;
@@ -157,7 +156,7 @@ public class MainActivity extends ComponentActivity {
         ComposeUi.setSplash(uiState, savedInstanceState == null && animEnabled());
         ComposeUi.setThemeId(uiState, theme());
         ComposeUi.setMessage(uiState, getString(R.string.shizuku_connecting));
-        setContent(() -> { ComposeUi.App(this); return kotlin.Unit.INSTANCE; });
+        ComposeUi.setAppContent(this);
         Shizuku.addRequestPermissionResultListener(permissionResult);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
         if (prefs().getBoolean("autoUpdate", true)) checkForUpdate(false);
@@ -2766,8 +2765,8 @@ public class MainActivity extends ComponentActivity {
     public String imsTechPublic(int tech) { return imsTech(tech); }
     public String appLabelPublic(String pkg) { return appLabel(pkg); }
     public String[] featureIds() {
-        String[] out = new String[ImsFeatures.ALL.length];
-        for (int i = 0; i < ImsFeatures.ALL.length; i++) out[i] = ImsFeatures.ALL[i].id;
+        String[] out = new String[ImsFeatures.ALL.size()];
+        for (int i = 0; i < ImsFeatures.ALL.size(); i++) out[i] = ImsFeatures.ALL.get(i).id;
         return out;
     }
     public String[] problemsFor(String statusJson) {
