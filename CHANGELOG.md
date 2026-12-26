@@ -6,8 +6,13 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
-## 未发布
+## 0.1.31 — 2026-12-26
 
+- 界面动画升级：冷启动极光轨道启动动画；每个按钮弹性缩放+涟漪，开关弹性滑动带光效，页签滑动带惯性与轻微 3D 倾斜，卡片逐张上浮入场，底部弹窗玻璃升起，状态卡 ✓ 呼吸发光、信号图标逐段点亮（尊重系统动画缩放设置）。
+- 状态卡标题改为「功能正常」，标题旁与右上角增加 Wi-Fi + 信号柱 + 4G/5G 图标组。
+- 主页 TikTok 只保留覆盖国家选择，开/关移至卡页面；选国家后已开启的卡自动按新国家重新应用。
+- 卡页签直接显示卡名称，并按启用的卡自动显示（只启用一张只显示一个卡页签）。
+- 「不连接基站」解释改为「强制使用 Wi-Fi Calling，避免消耗漫游套餐」。
 - 网络验证修复升级为服务器预设选择（默认/Google CN/Google/Cloudflare/GrapheneOS/小米/华为/vivo/三星中国）+ 204 延迟测速，思路来自 pixel-ims-apn-tuner v1.2.3（MIT），自有实现。纳入自动启用与恢复原厂。
 
 ## 0.1.30 — 2026-12-23
