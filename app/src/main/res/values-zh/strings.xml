@@ -181,4 +181,11 @@
     <string name="badge_ims_on">IMS 已注册</string>
     <string name="badge_ims_off">IMS 未注册</string>
     <string name="theme">主题</string>
+    <string name="captive_portal_preset_current">服务器：%1$s — 修复“已连接但网络受限”</string>
+    <string name="captive_preset_default_hint">系统内置</string>
+    <string name="captive_latency_test">测速验证服务器</string>
+    <string name="captive_latency_running">正在测速验证服务器…</string>
+    <string name="captive_latency_done">验证服务器延迟（快到慢）：</string>
+    <string name="captive_latency_failed">不可达</string>
+    <string name="log_captive_preset">网络验证服务器已切换：%1$s</string>
 </resources>

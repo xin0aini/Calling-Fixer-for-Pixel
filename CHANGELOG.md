@@ -6,6 +6,10 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 未发布
+
+- 网络验证修复升级为服务器预设选择（默认/Google CN/Google/Cloudflare/GrapheneOS/小米/华为/vivo/三星中国）+ 204 延迟测速，思路来自 pixel-ims-apn-tuner v1.2.3（MIT），自有实现。纳入自动启用与恢复原厂。
+
 ## 0.1.30 — 2026-12-23
 
 - 移除「隐藏 VPN 钥匙图标」开关：Android 17 起状态栏新管线不再响应 icon_blacklist，该开关在新系统上无效。
