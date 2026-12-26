@@ -188,4 +188,11 @@
     <string name="captive_latency_done">验证服务器延迟（快到慢）：</string>
     <string name="captive_latency_failed">不可达</string>
     <string name="log_captive_preset">网络验证服务器已切换：%1$s</string>
+    <string name="app_subtitle_preview">增强通话 · 无缝网络体验</string>
+    <string name="quick_settings">快捷设置</string>
+    <string name="enabled_count">已开 %1$d / %2$d 项</string>
+    <string name="tiktok_country_hint">%1$s · 开启在卡片页</string>
+    <string name="status_subtitle">当前网络已优化，通话质量稳定</string>
+    <string name="captive_latency_title">验证服务器延迟</string>
+    <string name="captive_latency_testing">测速中…</string>
 </resources>

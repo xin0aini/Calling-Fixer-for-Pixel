@@ -191,4 +191,11 @@
     <string name="captive_latency_done">Captive-portal latency (fastest first):</string>
     <string name="captive_latency_failed">unreachable</string>
     <string name="log_captive_preset">Network validation server: %1$s</string>
+    <string name="app_subtitle_preview">Enhanced calling · Seamless network</string>
+    <string name="quick_settings">Quick settings</string>
+    <string name="enabled_count">%1$d / %2$d on</string>
+    <string name="tiktok_country_hint">%1$s · Enable on the SIM page</string>
+    <string name="status_subtitle">Network optimized, call quality stable</string>
+    <string name="captive_latency_title">Server latency</string>
+    <string name="captive_latency_testing">Testing…</string>
 </resources>
