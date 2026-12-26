@@ -666,7 +666,13 @@ public class MainActivity extends Activity {
     private LinearLayout card(String title) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(rounded(color(R.color.card), 28));
+        GradientDrawable cardBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] {color(R.color.card), color(R.color.accent_bg)});
+        cardBg.setCornerRadius(dp(28));
+        cardBg.setStroke(dp(1), color(R.color.accent_bg));
+        c.setBackground(cardBg);
+        c.setElevation(dp(3));
         c.setPadding(dp(20), dp(18), dp(20), dp(18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -698,6 +704,199 @@ public class MainActivity extends Activity {
         return row;
     }
 
+
+    /** Vivid custom switch: on = light blue track, off = porcelain track. */
+    private Switch styledSwitch() {
+        Switch sw = new Switch(this);
+        sw.setShowText(false);
+        GradientDrawable trackOn = new GradientDrawable();
+        trackOn.setColor(0xFF3E9BE0);
+        trackOn.setCornerRadius(dp(16));
+        GradientDrawable trackOff = new GradientDrawable();
+        trackOff.setColor(color(R.color.switch_track_off));
+        trackOff.setCornerRadius(dp(16));
+        trackOff.setStroke(dp(1), color(R.color.accent_bg));
+        android.graphics.drawable.StateListDrawable track =
+                new android.graphics.drawable.StateListDrawable();
+        track.addState(new int[] {android.R.attr.state_checked}, trackOn);
+        track.addState(new int[] {}, trackOff);
+        sw.setTrackDrawable(track);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(0xFFFFFFFF);
+        thumb.setStroke(dp(1), 0xFFE3D8DC);
+        thumb.setSize(dp(24), dp(24));
+        sw.setThumbDrawable(thumb);
+        sw.setSwitchMinWidth(dp(52));
+        return sw;
+    }
+
+    private String iconFor(String label) {
+        if (label == null) return "dot";
+        String l = label.toLowerCase();
+        if (l.contains("vpn") || l.contains("iwlan")) return "shield";
+        if (l.contains("tiktok")) return "music";
+        if (l.contains("更新") || l.contains("update")) return "download";
+        if (l.contains("自动") || l.contains("auto")) return "spark";
+        if (l.contains("基站") || l.contains("network block")) return "tower";
+        if (l.contains("wi-fi") || l.contains("wifi") || l.contains("vowifi")) return "wifi";
+        if (l.contains("volte") || l.contains("通话") || l.contains("calling")) return "phone";
+        if (l.contains("5g") || l.contains("nr") || l.contains("lte")) return "signal";
+        if (l.contains("apn")) return "globe";
+        if (l.contains("跨") || l.contains("cross")) return "swap";
+        return "dot";
+    }
+
+    /** Rounded white icon tile on the left of a row, as in the prototype. */
+    private View iconBlock(String kind) {
+        FrameLayout tile = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color(R.color.card));
+        bg.setCornerRadius(dp(14));
+        tile.setBackground(bg);
+        tile.setElevation(dp(2));
+        tile.addView(new IconView(this, kind, color(R.color.accent)),
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        tile.setLayoutParams(lp);
+        return tile;
+    }
+
+    /** Hand-drawn line icons (no emoji), stroke style. */
+    private class IconView extends View {
+        private final String kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        IconView(android.content.Context ctx, String kind, int col) {
+            super(ctx);
+            this.kind = kind;
+            paint.setColor(col);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float cx = w / 2f, cy = h / 2f, u = Math.min(w, h) / 24f;
+            paint.setStrokeWidth(2f * u);
+            switch (kind) {
+                case "orbit":
+                    canvas.drawCircle(cx, cy, 3f * u, paint);
+                    canvas.save();
+                    canvas.rotate(-25, cx, cy);
+                    canvas.drawOval(new RectF(cx - 10f * u, cy - 5f * u,
+                            cx + 10f * u, cy + 5f * u), paint);
+                    canvas.restore();
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx + 8f * u, cy - 5f * u, 2f * u, paint);
+                    break;
+                case "music":
+                    canvas.drawLine(cx + 4f * u, cy - 8f * u, cx + 4f * u, cy + 5f * u, paint);
+                    canvas.drawLine(cx + 4f * u, cy - 8f * u, cx - 4f * u, cy - 6f * u, paint);
+                    canvas.drawLine(cx - 4f * u, cy - 6f * u, cx - 4f * u, cy + 7f * u, paint);
+                    canvas.drawCircle(cx - 6f * u, cy + 7f * u, 2.6f * u, paint);
+                    canvas.drawCircle(cx + 2f * u, cy + 5f * u, 2.6f * u, paint);
+                    break;
+                case "shield":
+                    android.graphics.Path p = new android.graphics.Path();
+                    p.moveTo(cx, cy - 9f * u);
+                    p.lineTo(cx + 7f * u, cy - 6f * u);
+                    p.lineTo(cx + 7f * u, cy + 1f * u);
+                    p.quadTo(cx + 7f * u, cy + 7f * u, cx, cy + 10f * u);
+                    p.quadTo(cx - 7f * u, cy + 7f * u, cx - 7f * u, cy + 1f * u);
+                    p.lineTo(cx - 7f * u, cy - 6f * u);
+                    p.close();
+                    canvas.drawPath(p, paint);
+                    canvas.drawLine(cx - 3f * u, cy, cx - 1f * u, cy + 3f * u, paint);
+                    canvas.drawLine(cx - 1f * u, cy + 3f * u, cx + 4f * u, cy - 3f * u, paint);
+                    break;
+                case "download":
+                    canvas.drawLine(cx, cy - 8f * u, cx, cy + 4f * u, paint);
+                    canvas.drawLine(cx - 4f * u, cy, cx, cy + 5f * u, paint);
+                    canvas.drawLine(cx + 4f * u, cy, cx, cy + 5f * u, paint);
+                    canvas.drawLine(cx - 7f * u, cy + 9f * u, cx + 7f * u, cy + 9f * u, paint);
+                    break;
+                case "spark":
+                    canvas.drawLine(cx, cy - 9f * u, cx, cy + 9f * u, paint);
+                    canvas.drawLine(cx - 9f * u, cy, cx + 9f * u, cy, paint);
+                    canvas.drawLine(cx - 6f * u, cy - 6f * u, cx + 6f * u, cy + 6f * u, paint);
+                    canvas.drawLine(cx + 6f * u, cy - 6f * u, cx - 6f * u, cy + 6f * u, paint);
+                    break;
+                case "tower":
+                    canvas.drawLine(cx, cy - 2f * u, cx - 6f * u, cy + 10f * u, paint);
+                    canvas.drawLine(cx, cy - 2f * u, cx + 6f * u, cy + 10f * u, paint);
+                    canvas.drawLine(cx - 4f * u, cy + 5f * u, cx + 4f * u, cy + 5f * u, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx, cy - 5f * u, 2f * u, paint);
+                    break;
+                case "wifi":
+                    for (int i = 1; i <= 3; i++) {
+                        float r = i * 4.5f * u;
+                        canvas.drawArc(new RectF(cx - r, cy + 6f * u - r,
+                                cx + r, cy + 6f * u + r), 225, 90, false, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx, cy + 7f * u, 1.8f * u, paint);
+                    break;
+                case "phone":
+                    canvas.drawArc(new RectF(cx - 8f * u, cy - 8f * u,
+                            cx + 8f * u, cy + 8f * u), 100, 140, false, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx - 7f * u, cy + 2f * u, 2.4f * u, paint);
+                    canvas.drawCircle(cx + 2f * u, cy + 7f * u, 2.4f * u, paint);
+                    break;
+                case "signal":
+                    for (int i = 0; i < 4; i++) {
+                        float x = cx - 8f * u + i * 5f * u;
+                        canvas.drawLine(x, cy + 8f * u, x, cy + 8f * u - (4 + i * 4) * u, paint);
+                    }
+                    break;
+                case "globe":
+                    canvas.drawCircle(cx, cy, 8f * u, paint);
+                    canvas.drawOval(new RectF(cx - 4f * u, cy - 8f * u,
+                            cx + 4f * u, cy + 8f * u), paint);
+                    canvas.drawLine(cx - 8f * u, cy, cx + 8f * u, cy, paint);
+                    break;
+                case "swap":
+                    canvas.drawLine(cx - 7f * u, cy - 4f * u, cx + 6f * u, cy - 4f * u, paint);
+                    canvas.drawLine(cx + 2f * u, cy - 8f * u, cx + 7f * u, cy - 4f * u, paint);
+                    canvas.drawLine(cx + 2f * u, cy, cx + 7f * u, cy - 4f * u, paint);
+                    canvas.drawLine(cx + 7f * u, cy + 4f * u, cx - 6f * u, cy + 4f * u, paint);
+                    canvas.drawLine(cx - 2f * u, cy, cx - 7f * u, cy + 4f * u, paint);
+                    canvas.drawLine(cx - 2f * u, cy + 8f * u, cx - 7f * u, cy + 4f * u, paint);
+                    break;
+                default:
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(cx, cy, 3f * u, paint);
+                    break;
+            }
+        }
+    }
+
+    /** Wi-Fi arcs drawn on canvas (the emoji rendered as a box on device). */
+    private class WifiView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        WifiView(android.content.Context ctx, int col) {
+            super(ctx);
+            paint.setColor(col);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, base = getHeight() * 0.82f;
+            float u = Math.min(getWidth(), getHeight()) / 24f;
+            paint.setStrokeWidth(2.6f * u);
+            for (int i = 1; i <= 3; i++) {
+                float r = i * 5.5f * u;
+                canvas.drawArc(new RectF(cx - r, base - r, cx + r, base + r),
+                        225, 90, false, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx, base, 2f * u, paint);
+        }
+    }
+
     private View switchRow(String label, String hint, boolean checked, SwitchAction action) {
         return switchRow(label, hint, checked, action, null);
     }
@@ -714,22 +913,23 @@ public class MainActivity extends Activity {
         rowLp.topMargin = dp(4);
         rowLp.bottomMargin = dp(4);
         row.setLayoutParams(rowLp);
+        row.addView(iconBlock(iconFor(label)));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(12), 0, 0, 0);
         labels.addView(text(label, 15, R.color.text, false));
         if (hint != null) labels.addView(text(hint, 13, R.color.subtext, false));
         row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Switch sw = new Switch(this);
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new ColorStateList(states,
-                new int[] {color(R.color.card), color(R.color.switch_thumb_off)}));
-        sw.setTrackTintList(new ColorStateList(states,
-                new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
+        Switch sw = styledSwitch();
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener((b, isChecked) -> {
-            switchPulse(sw, row);
-            if (recorder != null) recorder.accept(isChecked);
-            run(s -> action.apply(s, isChecked));
+            try {
+                switchPulse(sw, row);
+                if (recorder != null) recorder.accept(isChecked);
+                run(s -> action.apply(s, isChecked));
+            } catch (Throwable t) {
+                appendLog(getString(R.string.failed, t.toString()));
+            }
         });
         row.addView(sw);
         return row;
@@ -748,21 +948,22 @@ public class MainActivity extends Activity {
         rowLp.topMargin = dp(4);
         rowLp.bottomMargin = dp(4);
         row.setLayoutParams(rowLp);
+        row.addView(iconBlock(iconFor(label)));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(12), 0, 0, 0);
         labels.addView(text(label, 15, R.color.text, false));
         if (hint != null) labels.addView(text(hint, 13, R.color.subtext, false));
         row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Switch sw = new Switch(this);
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new ColorStateList(states,
-                new int[] {color(R.color.card), color(R.color.switch_thumb_off)}));
-        sw.setTrackTintList(new ColorStateList(states,
-                new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
+        Switch sw = styledSwitch();
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener((b, isChecked) -> {
-            switchPulse(sw, row);
-            action.accept(isChecked);
+            try {
+                switchPulse(sw, row);
+                action.accept(isChecked);
+            } catch (Throwable t) {
+                appendLog(getString(R.string.failed, t.toString()));
+            }
         });
         row.addView(sw);
         return row;
@@ -776,8 +977,17 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(primary ? color(R.color.card) : color(R.color.accent));
-        b.setBackground(rounded(primary ? color(R.color.accent) : color(R.color.accent_bg), 24));
+        b.setTextColor(primary ? 0xFFFFFFFF : color(R.color.accent));
+        if (primary) {
+            GradientDrawable g = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[] {0xFFF2789F, 0xFFB388E8});
+            g.setCornerRadius(dp(24));
+            b.setBackground(g);
+            b.setElevation(dp(4));
+        } else {
+            b.setBackground(rounded(color(R.color.accent_bg), 24));
+        }
         pressAnim(b);
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -918,7 +1128,7 @@ public class MainActivity extends Activity {
     }
 
     private void sheetIn(android.app.Dialog dialog, View sheet) {
-        sheetIn(dialog, sheet);
+        dialog.show();
         if (animEnabled()) {
             sheet.setTranslationY(dp(320));
             sheet.setAlpha(0.4f);
@@ -1014,9 +1224,8 @@ public class MainActivity extends Activity {
         }
         LinearLayout g = new LinearLayout(this);
         g.setGravity(Gravity.CENTER_VERTICAL | Gravity.BOTTOM);
-        TextView w = text("📶", large ? 20 : 13, R.color.accent, true);
-        w.setAlpha(wifi ? 1f : 0.3f);
-        g.addView(w);
+        WifiView w = new WifiView(this, wifi ? 0xFF3E9BE0 : color(R.color.switch_track_off));
+        g.addView(w, new LinearLayout.LayoutParams(dp(large ? 30 : 20), dp(large ? 24 : 16)));
         LinearLayout bars = new LinearLayout(this);
         bars.setGravity(Gravity.BOTTOM);
         bars.setPadding(dp(4), 0, dp(3), dp(2));
@@ -1060,6 +1269,18 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), dp(8), 0, dp(12));
+        FrameLayout appIcon = new FrameLayout(this);
+        GradientDrawable iconBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] {0xFFF2789F, 0xFF7FB8E8});
+        iconBg.setCornerRadius(dp(16));
+        appIcon.setBackground(iconBg);
+        appIcon.setElevation(dp(4));
+        appIcon.addView(new IconView(this, "orbit", 0xFFFFFFFF),
+                new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        iconLp.rightMargin = dp(12);
+        header.addView(appIcon, iconLp);
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         LinearLayout titleRow = new LinearLayout(this);
@@ -1419,8 +1640,10 @@ public class MainActivity extends Activity {
         rowLp.topMargin = dp(4);
         rowLp.bottomMargin = dp(4);
         row.setLayoutParams(rowLp);
+        row.addView(iconBlock("music"));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(12), 0, 0, 0);
         labels.addView(text(getString(R.string.tiktok_country), 15, R.color.text, false));
         labels.addView(text(tiktokCountryName() + " (" + tiktokCountry() + ")",
                 13, R.color.subtext, false));
@@ -2229,8 +2452,10 @@ public class MainActivity extends Activity {
         rowLp.topMargin = dp(4);
         rowLp.bottomMargin = dp(4);
         row.setLayoutParams(rowLp);
+        row.addView(iconBlock("globe"));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(12), 0, 0, 0);
         labels.addView(text(getString(R.string.captive_portal_fix), 15,
                 R.color.text, false));
         labels.addView(text(getString(R.string.captive_portal_preset_current,
