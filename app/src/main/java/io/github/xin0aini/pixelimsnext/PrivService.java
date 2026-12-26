@@ -365,8 +365,10 @@ public class PrivService extends IPrivService.Stub {
             Matcher m = Pattern.compile("Active default network: (\\S+)").matcher(conn);
             if (m.find()) s.put("defaultNetwork", m.group(1));
             s.put("vpns", parseVpns(conn));
-            s.put("captivePortalFix", exec(
-                    "settings get global captive_portal_https_url").contains("google.cn"));
+            String captiveUrl = exec("settings get global captive_portal_https_url");
+            s.put("captivePortalPreset", CaptivePresets.idForHost(captiveUrl));
+            s.put("captivePortalFix", !captiveUrl.contains("null")
+                    && !captiveUrl.trim().isEmpty());
 
             try {
                 List<String> excluded = exclusionList();
@@ -1082,17 +1084,33 @@ public class PrivService extends IPrivService.Stub {
      */
     @Override
     public String setCaptivePortalFix(boolean enabled) {
-        if (enabled) {
-            exec("settings put global captive_portal_http_url http://www.google.cn/generate_204");
-            exec("settings put global captive_portal_https_url https://www.google.cn/generate_204");
-        } else {
+        return setCaptivePortalPreset(enabled ? "google_cn" : "default");
+    }
+
+    /**
+     * Point Android's connectivity check at the chosen preset's generate_204
+     * endpoint, or restore the default by deleting the override. Read back
+     * after writing. Preset idea from pixel-ims-apn-tuner v1.2.3 (MIT).
+     */
+    @Override
+    public String setCaptivePortalPreset(String presetId) {
+        int i = CaptivePresets.indexOf(presetId);
+        String host = CaptivePresets.HOSTS[i];
+        if (host == null) {
             exec("settings delete global captive_portal_http_url");
             exec("settings delete global captive_portal_https_url");
+        } else {
+            exec("settings put global captive_portal_http_url http://"
+                    + host + "/generate_204");
+            exec("settings put global captive_portal_https_url https://"
+                    + host + "/generate_204");
         }
-        boolean verified = exec("settings get global captive_portal_https_url")
-                .contains("google.cn") == enabled;
-        return new JSONArray().put(event("captivePortalFix", "enabled", enabled,
-                "verified", verified)).toString();
+        String readBack = exec("settings get global captive_portal_https_url");
+        boolean verified = host == null
+                ? readBack.contains("null") || readBack.trim().isEmpty()
+                : readBack.contains(host);
+        return new JSONArray().put(event("captivePortalPreset",
+                "preset", CaptivePresets.IDS[i], "verified", verified)).toString();
     }
 
     @Override

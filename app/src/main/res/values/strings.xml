@@ -184,4 +184,11 @@
     <string name="badge_ims_on">IMS registered</string>
     <string name="badge_ims_off">IMS not registered</string>
     <string name="theme">Theme</string>
+    <string name="captive_portal_preset_current">Server: %1$s — fixes “connected, no internet” checks</string>
+    <string name="captive_preset_default_hint">system built-in</string>
+    <string name="captive_latency_test">Test server latency</string>
+    <string name="captive_latency_running">Testing captive-portal servers…</string>
+    <string name="captive_latency_done">Captive-portal latency (fastest first):</string>
+    <string name="captive_latency_failed">unreachable</string>
+    <string name="log_captive_preset">Network validation server: %1$s</string>
 </resources>

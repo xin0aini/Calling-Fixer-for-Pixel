@@ -400,6 +400,11 @@ public class MainActivity extends Activity {
                                     simName(e.optInt("subId")), error)
                             : getString(R.string.log_reset_features, simName(e.optInt("subId")));
                     break;
+                case "captivePortalPreset":
+                    line = getString(R.string.log_captive_preset,
+                            CaptivePresets.NAMES[CaptivePresets.indexOf(
+                                    e.optString("preset"))]);
+                    break;
                 case "captivePortalFix":
                     line = getString(e.optBoolean("enabled")
                             ? R.string.log_captive_on : R.string.log_captive_off);
@@ -1432,13 +1437,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void recordGlobal(String field, String value) {
+        try {
+            JSONObject last = loadLastSettings();
+            JSONObject global = last.optJSONObject("global");
+            if (global == null) {
+                global = new JSONObject();
+                last.put("global", global);
+            }
+            global.put(field, value);
+            saveLastSettings(last);
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Snapshots the currently effective settings as the baseline for auto-apply. */
     private void snapshotCurrent(JSONObject s) {
         try {
             JSONObject last = new JSONObject();
             JSONObject global = new JSONObject();
             global.put("iwlanExcluded", s.optBoolean("vpnByGoogleExcludesIwlan"));
-            global.put("captivePortalFix", s.optBoolean("captivePortalFix"));
+            global.put("captivePortalPreset",
+                    s.optString("captivePortalPreset", "default"));
             last.put("global", global);
             JSONObject subs = new JSONObject();
             JSONArray arr = s.optJSONArray("subs");
@@ -1558,7 +1578,7 @@ public class MainActivity extends Activity {
                 mergeEvents(all, svc.setWfcRoaming(sub, false));
             }
         }
-        mergeEvents(all, svc.setCaptivePortalFix(false));
+        mergeEvents(all, svc.setCaptivePortalPreset("default"));
         mergeEvents(all, svc.setIwlanExcluded(false));
         return all;
     }
@@ -1699,11 +1719,15 @@ public class MainActivity extends Activity {
                     }
                     JSONObject global = last.optJSONObject("global");
                     if (global != null) {
-                        if (global.has("captivePortalFix") && (force || (status != null
-                                && status.optBoolean("captivePortalFix")
-                                        != global.optBoolean("captivePortalFix")))) {
-                            mergeEvents(all, svc.setCaptivePortalFix(
-                                    global.optBoolean("captivePortalFix")));
+                        String preset = global.optString("captivePortalPreset", null);
+                        if (preset == null && global.has("captivePortalFix")) {
+                            preset = global.optBoolean("captivePortalFix")
+                                    ? "google_cn" : "default";
+                        }
+                        if (preset != null && (force || (status != null
+                                && !preset.equals(status.optString(
+                                        "captivePortalPreset", "default"))))) {
+                            mergeEvents(all, svc.setCaptivePortalPreset(preset));
                         }
                         if (global.has("iwlanExcluded") && (force || (status != null
                                 && status.optBoolean("vpnByGoogleExcludesIwlan")
@@ -1934,12 +1958,134 @@ public class MainActivity extends Activity {
 
     private View buildNetworkCard(JSONObject s) {
         LinearLayout c = card(getString(R.string.section_network));
-        c.addView(switchRow(getString(R.string.captive_portal_fix),
-                getString(R.string.captive_portal_fix_hint),
-                s.optBoolean("captivePortalFix"),
-                (svc, on) -> svc.setCaptivePortalFix(on),
-                on -> recordGlobal("captivePortalFix", on)));
+        String preset = s.optString("captivePortalPreset", "default");
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(rounded(color(R.color.accent_bg), 20));
+        row.setPadding(dp(16), dp(10), dp(12), dp(10));
+        row.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        rowLp.bottomMargin = dp(4);
+        row.setLayoutParams(rowLp);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(getString(R.string.captive_portal_fix), 15,
+                R.color.text, false));
+        labels.addView(text(getString(R.string.captive_portal_preset_current,
+                CaptivePresets.NAMES[CaptivePresets.indexOf(preset)]),
+                13, R.color.subtext, false));
+        row.addView(labels, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(text("›", 22, R.color.subtext, false));
+        row.setOnClickListener(v -> showCaptiveSheet(preset));
+        c.addView(row);
+        c.addView(button(getString(R.string.captive_latency_test), false,
+                this::testCaptiveLatency));
         return c;
+    }
+
+    /** Bottom-sheet preset picker, same tile style as the TikTok country sheet. */
+    private void showCaptiveSheet(String current) {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(rounded(color(R.color.bg), 28));
+        sheet.setPadding(dp(20), dp(12), dp(20), dp(24));
+        TextView handle = text("—", 14, R.color.subtext, true);
+        handle.setGravity(Gravity.CENTER);
+        sheet.addView(handle);
+        TextView title = text(getString(R.string.captive_portal_fix), 18,
+                R.color.text, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(4), 0, dp(14));
+        sheet.addView(title);
+        for (int i = 0; i < CaptivePresets.IDS.length; i += 2) {
+            LinearLayout gridRow = new LinearLayout(this);
+            for (int j = i; j < Math.min(i + 2, CaptivePresets.IDS.length); j++) {
+                final int idx = j;
+                boolean selected = CaptivePresets.IDS[j].equals(current);
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setBackground(rounded(color(selected
+                        ? R.color.accent_bg : R.color.card), 20));
+                tile.setPadding(dp(16), dp(14), dp(16), dp(14));
+                tile.addView(text(CaptivePresets.NAMES[j], 15, R.color.text, selected));
+                LinearLayout bottom = new LinearLayout(this);
+                bottom.setPadding(0, dp(18), 0, 0);
+                bottom.addView(text(CaptivePresets.HOSTS[j] == null
+                                ? getString(R.string.captive_preset_default_hint)
+                                : CaptivePresets.HOSTS[j],
+                        12, R.color.subtext, false),
+                        new LinearLayout.LayoutParams(0,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                if (selected) bottom.addView(text("✓", 16, R.color.accent, true));
+                tile.addView(bottom);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                tile.setLayoutParams(tlp);
+                tile.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    recordGlobal("captivePortalPreset", CaptivePresets.IDS[idx]);
+                    run(svc -> svc.setCaptivePortalPreset(CaptivePresets.IDS[idx]));
+                });
+                gridRow.addView(tile);
+            }
+            sheet.addView(gridRow);
+        }
+        dialog.setContentView(sheet);
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                    android.graphics.Color.TRANSPARENT));
+        }
+        dialog.show();
+    }
+
+    /** Times each preset's HTTPS generate_204 endpoint; logs fastest first. */
+    private void testCaptiveLatency() {
+        appendLog(getString(R.string.captive_latency_running));
+        executor.execute(() -> {
+            java.util.List<String[]> results = new java.util.ArrayList<>();
+            for (int i = 1; i < CaptivePresets.HOSTS.length; i++) {
+                long start = System.currentTimeMillis();
+                String result;
+                try {
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                            new java.net.URL("https://" + CaptivePresets.HOSTS[i]
+                                    + "/generate_204").openConnection();
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+                    conn.setInstanceFollowRedirects(false);
+                    int code = conn.getResponseCode();
+                    long ms = System.currentTimeMillis() - start;
+                    result = code == 204 ? ms + " ms" : "HTTP " + code;
+                    conn.disconnect();
+                } catch (Exception e) {
+                    result = getString(R.string.captive_latency_failed);
+                }
+                results.add(new String[]{CaptivePresets.NAMES[i], result});
+            }
+            results.sort((a, b) -> {
+                long ma = a[1].endsWith(" ms")
+                        ? Long.parseLong(a[1].split(" ")[0]) : Long.MAX_VALUE;
+                long mb = b[1].endsWith(" ms")
+                        ? Long.parseLong(b[1].split(" ")[0]) : Long.MAX_VALUE;
+                return Long.compare(ma, mb);
+            });
+            StringBuilder sb = new StringBuilder(
+                    getString(R.string.captive_latency_done));
+            for (String[] r : results) {
+                sb.append("\n").append(r[0]).append(": ").append(r[1]);
+            }
+            String log = sb.toString();
+            main.post(() -> appendLog(log));
+        });
     }
 
     private View buildVpnCard(JSONObject s, JSONArray vpns) {
