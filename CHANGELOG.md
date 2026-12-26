@@ -6,6 +6,10 @@ workflow builds the signed APK with that version name, and `versionCode` is
 derived from it (0.1.0 → 100, 0.1.1 → 101) so updates install over the
 previous version.
 
+## 0.1.34 — 2026-12-26
+
+- 修复 v0.1.33 Actions 构建失败（compileReleaseJavaWithJavac）：Java 不能 import Kotlin 扩展函数 setContent、不能直接调用 @Composable 函数，改为 ComposeUi.setAppContent 入口；ImsFeatures.ALL 是 List，改用 size()/get(i)。界面与功能与 0.1.33 相同。
+
 ## 0.1.33 — 2026-12-26
 
 - 界面用 Jetpack Compose + Material 3 原生重做，尽量接近确认的预览：深粉到浅蓝渐变背景、白瓷玻璃卡片、标题渐变图标块、状态卡呼吸 ✓ 与 Wi-Fi/信号柱/5G 图标组、功能胶囊、粉紫渐变启用按钮、行图标块+浅蓝开关、悬浮胶囊页签（卡名、按启用卡自动增减）、主题/国家/网络验证玻璃底部弹窗。动画：冷启动极光启动动画、按钮弹性、开关弹性光效、页签滑动、卡片上浮、信号逐段点亮（尊重系统动画缩放）。功能逻辑（Shizuku/broker/不连接基站/Captive 预设/自动启用/自动更新/双语/六主题）全部保留，只换 UI 层。
