@@ -29,6 +29,15 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.RippleDrawable;
+import android.provider.Settings;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -66,6 +75,10 @@ public class MainActivity extends Activity {
     private TextView shizukuBadge;
     private final List<TextView> tabViews = new ArrayList<>();
     private int selectedTab;
+    private LinearLayout tabBar;
+    private int simCount;
+    private boolean animateEntrance = true;
+    private android.animation.ObjectAnimator breathing;
     private boolean autoApplyPending;
     private boolean autoAppliedThisSession;
     private volatile boolean settingsRunning;
@@ -140,6 +153,7 @@ public class MainActivity extends Activity {
                 night ? 0 : android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
         setContentView(buildShell());
+        if (savedInstanceState == null) showSplash();
         showMessage(getString(R.string.shizuku_connecting));
         Shizuku.addRequestPermissionResultListener(permissionResult);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
@@ -457,7 +471,7 @@ public class MainActivity extends Activity {
                 // Redrawing rebuilds every view, so skip it when nothing changed or while typing.
                 if (raw.equals(lastStatus) || getCurrentFocus() instanceof EditText
                         || opsInFlight.get() > 0 || settingsRunning) return;
-                if (selectedTab == 3) {
+                if (selectedTab == simCount + 1 && simCount > 0 || selectedTab == 1 && simCount == 0) {
                     // Don't rebuild the log tab on status polls (scroll jumps);
                     // keep the status for when the user switches back.
                     lastStatus = raw;
@@ -602,6 +616,7 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1);
                 tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
                 tile.setLayoutParams(tlp);
+                pressAnim(tile);
                 tile.setOnClickListener(v -> {
                     prefs().edit().putString("theme", THEMES[idx][0]).apply();
                     dialog.dismiss();
@@ -620,7 +635,7 @@ public class MainActivity extends Activity {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
                     android.graphics.Color.TRANSPARENT));
         }
-        dialog.show();
+        sheetIn(dialog, sheet);
     }
 
     private GradientDrawable rounded(int fill, float radiusDp) {
@@ -712,6 +727,7 @@ public class MainActivity extends Activity {
                 new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener((b, isChecked) -> {
+            switchPulse(sw, row);
             if (recorder != null) recorder.accept(isChecked);
             run(s -> action.apply(s, isChecked));
         });
@@ -744,7 +760,10 @@ public class MainActivity extends Activity {
         sw.setTrackTintList(new ColorStateList(states,
                 new int[] {color(R.color.ok_track), color(R.color.switch_track_off)}));
         sw.setChecked(checked);
-        sw.setOnCheckedChangeListener((b, isChecked) -> action.accept(isChecked));
+        sw.setOnCheckedChangeListener((b, isChecked) -> {
+            switchPulse(sw, row);
+            action.accept(isChecked);
+        });
         row.addView(sw);
         return row;
     }
@@ -759,6 +778,7 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setTextColor(primary ? color(R.color.card) : color(R.color.accent));
         b.setBackground(rounded(primary ? color(R.color.accent) : color(R.color.accent_bg), 24));
+        pressAnim(b);
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
@@ -847,6 +867,181 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // ---- animation helpers (140-240ms, transform/alpha only) ----
+    private boolean animEnabled() {
+        try {
+            return Settings.Global.getFloat(getContentResolver(),
+                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
+        } catch (Exception e) { return true; }
+    }
+
+    /** Press feedback: elastic scale + ripple foreground. */
+    private void pressAnim(View v) {
+        v.setForeground(new RippleDrawable(
+                ColorStateList.valueOf(0x33F2789F), null, rounded(0xFFFFFFFF, 20)));
+        v.setOnTouchListener((view, ev) -> {
+            if (animEnabled()) {
+                if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                    view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(120)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                } else if (ev.getAction() == MotionEvent.ACTION_UP
+                        || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                            .setInterpolator(new OvershootInterpolator(2.2f)).start();
+                }
+            }
+            return false;
+        });
+    }
+
+    private void switchPulse(View sw, View row) {
+        if (!animEnabled()) return;
+        sw.animate().scaleX(1.18f).scaleY(1.18f).setDuration(110)
+                .withEndAction(() -> sw.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(200).setInterpolator(new OvershootInterpolator(2f)).start())
+                .start();
+        row.setAlpha(0.75f);
+        row.animate().alpha(1f).setDuration(240).start();
+    }
+
+    private void animateCardsIn() {
+        if (!animEnabled()) return;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(dp(26));
+            child.animate().alpha(1f).translationY(0).setDuration(240)
+                    .setStartDelay(i * 55L)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        }
+    }
+
+    private void sheetIn(android.app.Dialog dialog, View sheet) {
+        sheetIn(dialog, sheet);
+        if (animEnabled()) {
+            sheet.setTranslationY(dp(320));
+            sheet.setAlpha(0.4f);
+            sheet.animate().translationY(0).alpha(1f).setDuration(240)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        }
+    }
+
+    /** Cold-start splash: aurora orbit ring spins up, title gathers, UI floats in. */
+    private void showSplash() {
+        if (!animEnabled()) return;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xFF0B1026);
+        SplashView art = new SplashView(this);
+        overlay.addView(art, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView title = text(getString(R.string.app_name), 30, R.color.card, true);
+        title.setTextColor(0xFFFFFFFF);
+        title.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.gravity = Gravity.CENTER;
+        tlp.topMargin = dp(150);
+        title.setLayoutParams(tlp);
+        title.setAlpha(0f);
+        overlay.addView(title);
+        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        decor.addView(overlay, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        title.animate().alpha(1f).translationY(-dp(10)).setStartDelay(450)
+                .setDuration(500).start();
+        Runnable dismiss = () -> {
+            if (overlay.getParent() == null) return;
+            overlay.animate().alpha(0f).setDuration(240)
+                    .withEndAction(() -> decor.removeView(overlay)).start();
+        };
+        overlay.setOnClickListener(v -> dismiss.run());
+        main.postDelayed(dismiss, 1500);
+    }
+
+    private class SplashView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float angle;
+        SplashView(android.content.Context ctx) { super(ctx); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f - dp(40);
+            float r = dp(64);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            int[] cols = {0xFF6FC0F2, 0xFFF49AB8, 0xFF8FE3C0, 0xFF6FC0F2};
+            for (int i = 0; i < 3; i++) {
+                paint.setColor(cols[i]);
+                paint.setStrokeWidth(dp(5 - i));
+                paint.setAlpha(230 - i * 60);
+                canvas.drawArc(new RectF(cx - r - i * dp(10), cy - r - i * dp(10),
+                        cx + r + i * dp(10), cy + r + i * dp(10)),
+                        angle + i * 40, 250, false, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFFFFF);
+            paint.setAlpha(255);
+            double rad = Math.toRadians(angle - 45);
+            canvas.drawCircle(cx + (float) Math.cos(rad) * r,
+                    cy + (float) Math.sin(rad) * r, dp(7), paint);
+            // handset dot center + gathering particles
+            canvas.drawCircle(cx, cy, dp(10), paint);
+            for (int i = 0; i < 18; i++) {
+                double a = Math.toRadians(angle * 2 + i * 20);
+                float pr = r + dp(34) - (angle % 60) / 60f * dp(20);
+                paint.setColor(cols[i % 3]);
+                paint.setAlpha(160);
+                canvas.drawCircle(cx + (float) Math.cos(a) * pr,
+                        cy + (float) Math.sin(a) * pr, dp(2), paint);
+            }
+            angle += 4f;
+            if (angle < 420) postInvalidateDelayed(16);
+        }
+    }
+
+    /** Wi-Fi arcs + signal bars + 4G/5G label group; bars light up in sequence. */
+    private View signalGroup(JSONArray subs, boolean large) {
+        String label = null;
+        boolean wifi = false;
+        for (int i = 0; subs != null && i < subs.length(); i++) {
+            JSONObject o = subs.optJSONObject(i);
+            if (o == null) continue;
+            int tech = o.optInt("imsTech", -1);
+            if (tech == 1 || tech == 2) wifi = true;
+            if (tech == 3) label = "5G";
+            else if (label == null && (tech == 0
+                    || !o.optString("servingOperator").isEmpty())) label = "4G";
+        }
+        LinearLayout g = new LinearLayout(this);
+        g.setGravity(Gravity.CENTER_VERTICAL | Gravity.BOTTOM);
+        TextView w = text("📶", large ? 20 : 13, R.color.accent, true);
+        w.setAlpha(wifi ? 1f : 0.3f);
+        g.addView(w);
+        LinearLayout bars = new LinearLayout(this);
+        bars.setGravity(Gravity.BOTTOM);
+        bars.setPadding(dp(4), 0, dp(3), dp(2));
+        for (int i = 0; i < 4; i++) {
+            View bar = new View(this);
+            bar.setBackground(rounded(color(label == null
+                    ? R.color.switch_track_off : R.color.ok_track), 2));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    dp(large ? 5 : 4), dp((large ? 7 : 5) + i * (large ? 5 : 4)));
+            blp.leftMargin = dp(2);
+            bar.setLayoutParams(blp);
+            if (animEnabled() && label != null) {
+                bar.setAlpha(0.25f);
+                bar.animate().alpha(1f).setDuration(160)
+                        .setStartDelay(120L * i).start();
+            }
+            bars.addView(bar);
+        }
+        g.addView(bars);
+        TextView t = text(label == null ? "—" : label, large ? 16 : 12,
+                label == null ? R.color.subtext : R.color.accent, true);
+        g.addView(t);
+        return g;
+    }
+
     // ---- layout ----
 
     /** High-density screens get wider margins so cards do not stretch edge to edge. */
@@ -876,6 +1071,7 @@ public class MainActivity extends Activity {
         badgeLp.leftMargin = dp(10);
         shizukuBadge.setLayoutParams(badgeLp);
         shizukuBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        pressAnim(shizukuBadge);
         shizukuBadge.setOnClickListener(v -> shizukuAction());
         titleRow.addView(shizukuBadge);
         titles.addView(titleRow);
@@ -888,6 +1084,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         themeLp.topMargin = dp(6);
         themePill.setLayoutParams(themeLp);
+        pressAnim(themePill);
         themePill.setOnClickListener(v -> showThemeSheet());
         titles.addView(themePill);
         header.addView(titles,
@@ -929,45 +1126,80 @@ public class MainActivity extends Activity {
         return root;
     }
 
-    /** Bottom tab bar: Home / SIM 1 / SIM 2, pill style like a dashboard app. */
+    /** Bottom tab bar: Home / enabled SIMs by carrier name / Log. */
     private View buildTabBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackground(rounded(color(R.color.card), 28));
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackground(rounded(color(R.color.card), 28));
+        tabBar.setPadding(dp(6), dp(6), dp(6), dp(6));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
-        bar.setLayoutParams(lp);
-        String[] labels = {getString(R.string.tab_home),
-                getString(R.string.tab_sim, 1), getString(R.string.tab_sim, 2),
-                getString(R.string.tab_log)};
+        tabBar.setLayoutParams(lp);
+        rebuildTabs(null);
+        return tabBar;
+    }
+
+    /** Tabs follow the enabled SIMs: one SIM = one card tab named after the carrier. */
+    private void rebuildTabs(JSONArray subs) {
+        if (tabBar == null) return;
+        simCount = subs == null ? 0 : subs.length();
+        if (selectedTab > simCount + 1) selectedTab = 0;
+        java.util.List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.tab_home));
+        for (int i = 0; i < simCount; i++) {
+            JSONObject o = subs.optJSONObject(i);
+            String name = o == null ? "" : o.optString("name");
+            labels.add(name.isEmpty() ? getString(R.string.tab_sim, i + 1) : name);
+        }
+        labels.add(getString(R.string.tab_log));
+        // Rebuild only when labels changed, to avoid flicker on status polls.
+        if (tabViews.size() == labels.size()) {
+            boolean same = true;
+            for (int i = 0; i < labels.size(); i++) {
+                if (!labels.get(i).contentEquals(tabViews.get(i).getText())) same = false;
+            }
+            if (same) { updateTabBar(); return; }
+        }
+        tabBar.removeAllViews();
         tabViews.clear();
-        for (int i = 0; i < labels.length; i++) {
-            TextView tab = text(labels[i], 15, R.color.subtext, false);
+        for (int i = 0; i < labels.size(); i++) {
+            TextView tab = text(labels.get(i), 15, R.color.subtext, false);
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(dp(8), dp(10), dp(8), dp(10));
             tab.setMinHeight(dp(48));
+            tab.setSingleLine(true);
+            tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
             final int index = i;
+            pressAnim(tab);
             tab.setOnClickListener(v -> {
                 if (selectedTab == index) return;
                 int direction = index > selectedTab ? 1 : -1;
                 selectedTab = index;
+                animateEntrance = true;
                 updateTabBar();
                 updateShizukuCard();
                 if (lastStatusJson != null && !lastStatusJson.has("error")) {
                     render(lastStatusJson);
-                    content.setTranslationX(direction * dp(48));
-                    content.setAlpha(0f);
-                    content.animate().translationX(0).alpha(1f).setDuration(220).start();
+                    if (animEnabled()) {
+                        content.setTranslationX(direction * dp(56));
+                        content.setRotationY(direction * -7f);
+                        content.setAlpha(0f);
+                        content.animate().translationX(0).rotationY(0).alpha(1f)
+                                .setDuration(240)
+                                .setInterpolator(new OvershootInterpolator(1.1f)).start();
+                    }
                 }
             });
             tabViews.add(tab);
-            bar.addView(tab, new LinearLayout.LayoutParams(0,
+            tabBar.addView(tab, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (animEnabled()) {
+                tab.setAlpha(0f);
+                tab.animate().alpha(1f).setDuration(200).start();
+            }
         }
         updateTabBar();
-        return bar;
     }
 
     private void updateTabBar() {
@@ -1052,13 +1284,13 @@ public class MainActivity extends Activity {
             if (vpns.optJSONObject(i).optBoolean("coversUid1000")) vpnBlocksIwlan = true;
         }
 
-        updateTabBar();
+        rebuildTabs(subs);
         if (selectedTab == 0) {
             content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan, subs));
             content.addView(buildQuickCard(s, subs));
             content.addView(buildNetworkCard(s));
             content.addView(buildVpnCard(s, vpns));
-        } else if (selectedTab == 3) {
+        } else if (selectedTab == simCount + 1) {
             LinearLayout logCard = card(getString(R.string.log_title));
             logView = text(logBuffer.toString(), 12, R.color.subtext, false);
             logView.setTypeface(Typeface.MONOSPACE);
@@ -1078,6 +1310,10 @@ public class MainActivity extends Activity {
                 c.addView(text(getString(R.string.sim_empty), 15, R.color.text, false));
                 content.addView(c);
             }
+        }
+        if (animateEntrance) {
+            animateEntrance = false;
+            animateCardsIn();
         }
         if (autoApplyPending && !autoAppliedThisSession) {
             autoApplyPending = false;
@@ -1115,15 +1351,7 @@ public class MainActivity extends Activity {
             if (o != null && o.optBoolean("isDefaultData")) dataSim = o;
         }
         if (dataSim == null && subs.length() > 0) dataSim = subs.optJSONObject(0);
-        if (dataSim != null) {
-            int sub = dataSim.optInt("subId");
-            JSONObject feats = dataSim.optJSONObject("features");
-            boolean tiktokOn = feats != null && feats.optBoolean("tiktokFix");
-            c.addView(switchRow(getString(R.string.feat_tiktokFix),
-                    getString(R.string.tiktok_home_hint, dataSim.optString("name")),
-                    tiktokOn, (svc, on) -> svc.setImsFeature(sub, "tiktokFix:" + tiktokCountry(), on),
-                    on -> recordFeature(sub, "tiktokFix", on)));
-        }
+        // Home only picks the TikTok override country; on/off lives on the SIM page.
         if (dataSim != null) {
             int sub = dataSim.optInt("subId");
             c.addView(countryRow(sub));
@@ -1200,6 +1428,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView chevron = text("›", 22, R.color.subtext, false);
         row.addView(chevron);
+        pressAnim(row);
         row.setOnClickListener(v -> showCountrySheet(sub));
         return row;
     }
@@ -1321,22 +1550,31 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1);
                 tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
                 tile.setLayoutParams(tlp);
+                pressAnim(tile);
                 tile.setOnClickListener(v -> {
                     String code = TIKTOK_COUNTRIES[idx][0];
                     prefs().edit().putString("tiktokCountry", code).apply();
                     dialog.dismiss();
-                    JSONObject feats = null;
+                    java.util.List<Integer> enabled = new ArrayList<>();
                     if (lastStatusJson != null) {
                         JSONArray subs = lastStatusJson.optJSONArray("subs");
                         if (subs != null) for (int k = 0; k < subs.length(); k++) {
                             JSONObject o = subs.optJSONObject(k);
-                            if (o != null && o.optInt("subId") == sub) {
-                                feats = o.optJSONObject("features");
+                            JSONObject feats = o == null ? null
+                                    : o.optJSONObject("features");
+                            if (feats != null && feats.optBoolean("tiktokFix")) {
+                                enabled.add(o.optInt("subId"));
                             }
                         }
                     }
-                    if (feats != null && feats.optBoolean("tiktokFix")) {
-                        run(svc -> svc.setImsFeature(sub, "tiktokFix:" + code, true));
+                    if (!enabled.isEmpty()) {
+                        run(svc -> {
+                            String last = "";
+                            for (int id : enabled) {
+                                last = svc.setImsFeature(id, "tiktokFix:" + code, true);
+                            }
+                            return last;
+                        });
                     } else if (lastStatusJson != null) {
                         render(lastStatusJson);
                     }
@@ -1354,7 +1592,7 @@ public class MainActivity extends Activity {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
                     android.graphics.Color.TRANSPARENT));
         }
-        dialog.show();
+        sheetIn(dialog, sheet);
     }
 
     private SharedPreferences prefs() {
@@ -1775,7 +2013,16 @@ public class MainActivity extends Activity {
         LinearLayout heroText = new LinearLayout(this);
         heroText.setOrientation(LinearLayout.VERTICAL);
         heroText.setPadding(dp(14), 0, 0, 0);
-        heroText.addView(text(title, 19, R.color.text, true));
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(text(title, 19, R.color.text, true));
+        View smallSignal = signalGroup(subs, false);
+        LinearLayout.LayoutParams sglp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sglp.leftMargin = dp(8);
+        smallSignal.setLayoutParams(sglp);
+        titleRow.addView(smallSignal);
+        heroText.addView(titleRow);
         LinearLayout badges = new LinearLayout(this);
         badges.setPadding(0, dp(6), 0, 0);
         TextView b1 = badge(target.optBoolean("imsRegistered")
@@ -1794,7 +2041,18 @@ public class MainActivity extends Activity {
         heroText.addView(badges);
         hero.addView(heroText, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        hero.addView(signalGroup(subs, true));
         c.addView(hero);
+        if (breathing != null) breathing.cancel();
+        if (ok && animEnabled()) {
+            breathing = android.animation.ObjectAnimator.ofFloat(circle,
+                    "scaleX", 1f, 1.08f);
+            breathing.setDuration(900);
+            breathing.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            breathing.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            breathing.addUpdateListener(a -> circle.setScaleY(circle.getScaleX()));
+            breathing.start();
+        }
         for (int i = 0; subs != null && i < subs.length(); i++) {
             JSONObject o = subs.optJSONObject(i);
             if (o == null) continue;
@@ -1917,7 +2175,9 @@ public class MainActivity extends Activity {
                 if (!feats.has(f.id)) continue;
                 c.addView(switchRow(featureLabel(f.id), featureHint(f.id),
                         feats.optBoolean(f.id),
-                        (svc, on) -> svc.setImsFeature(sub, f.id, on),
+                        (svc, on) -> svc.setImsFeature(sub,
+                                "tiktokFix".equals(f.id)
+                                        ? "tiktokFix:" + tiktokCountry() : f.id, on),
                         on -> recordFeature(sub, f.id, on)));
             }
             c.addView(button(getString(R.string.reset_features), false,
@@ -1979,6 +2239,7 @@ public class MainActivity extends Activity {
         row.addView(labels, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(text("›", 22, R.color.subtext, false));
+        pressAnim(row);
         row.setOnClickListener(v -> showCaptiveSheet(preset));
         c.addView(row);
         c.addView(button(getString(R.string.captive_latency_test), false,
@@ -2026,6 +2287,7 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1);
                 tlp.setMargins(dp(4), dp(4), dp(4), dp(4));
                 tile.setLayoutParams(tlp);
+                pressAnim(tile);
                 tile.setOnClickListener(v -> {
                     dialog.dismiss();
                     recordGlobal("captivePortalPreset", CaptivePresets.IDS[idx]);
@@ -2044,7 +2306,7 @@ public class MainActivity extends Activity {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
                     android.graphics.Color.TRANSPARENT));
         }
-        dialog.show();
+        sheetIn(dialog, sheet);
     }
 
     /** Times each preset's HTTPS generate_204 endpoint; logs fastest first. */

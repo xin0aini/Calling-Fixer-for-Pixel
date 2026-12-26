@@ -25,7 +25,7 @@
     <string name="log_title">操作记录</string>
     <string name="log_network_block_slow">正在扫描基站并逐个尝试寻找已拒绝的基站，可能需要几分钟，请耐心等待</string>
 
-    <string name="banner_ok">%1$s Wi-Fi 通话正常</string>
+    <string name="banner_ok">功能正常</string>
     <string name="banner_bad">%1$s Wi-Fi 通话没注册上</string>
     <string name="banner_no_sim">没找到需要 Wi-Fi 通话的第二张卡</string>
     <string name="via_cross_sim">用的是 %1$s 的流量（跨卡）</string>
@@ -165,7 +165,7 @@
     <string name="factory_confirm_title">恢复原厂设置？</string>
     <string name="factory_confirm_message">将清除本 app 修改的所有设置：IMS 功能覆盖、备用通话、自动切换移动数据、Wi-Fi 通话、iwlan VPN 排除和网络验证修复，并关闭自动启用。运营商与系统默认设置不受影响。</string>
     <string name="network_block">不连接基站</string>
-    <string name="network_block_hint">自动扫描并锁定无法注册的网络，SIM 不驻网漫游，通话只能走跨卡/Wi-Fi 通话；关闭恢复自动选网。打开时扫描可能需要约一分钟</string>
+    <string name="network_block_hint">强制使用 Wi-Fi Calling，避免消耗漫游套餐</string>
     <string name="log_network_block_on">%1$s: 已锁定不连接基站（PLMN %2$s）</string>
     <string name="log_network_block_off">%1$s: 已恢复自动选网</string>
     <string name="log_ims_features">%1$s: IMS 功能已应用（%2$d 项）</string>

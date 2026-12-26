@@ -27,7 +27,7 @@
     <string name="log_title">Activity log</string>
     <string name="log_network_block_slow">Scanning networks and trying them one by one to find a rejected one; this can take a few minutes, please wait</string>
 
-    <string name="banner_ok">%1$s Wi-Fi Calling is working</string>
+    <string name="banner_ok">Features working</string>
     <string name="banner_bad">%1$s Wi-Fi Calling isn\'t registered</string>
     <string name="banner_no_sim">No second SIM that needs Wi-Fi Calling</string>
     <string name="via_cross_sim">Over %1$s mobile data (cross-SIM)</string>
@@ -168,7 +168,7 @@
     <string name="factory_confirm_title">Restore factory settings?</string>
     <string name="factory_confirm_message">This clears every setting this app changed: IMS feature overrides, backup calling, auto data switch, Wi-Fi Calling, the iwlan VPN exclusion and the network-validation fix, and turns off auto-apply. Carrier and system defaults are untouched.</string>
     <string name="network_block">Do not connect to base station</string>
-    <string name="network_block_hint">Automatically scan for and lock onto a network this SIM cannot register on, so it never camps on roaming and calls must use cross-SIM / Wi-Fi Calling; turning off restores automatic network selection. Scanning may take about a minute</string>
+    <string name="network_block_hint">Force Wi-Fi Calling to avoid roaming charges</string>
     <string name="log_network_block_on">%1$s: locked off base stations (PLMN %2$s)</string>
     <string name="log_network_block_off">%1$s: automatic network selection restored</string>
     <string name="log_ims_features">%1$s: IMS features applied (%2$d)</string>
