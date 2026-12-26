@@ -1,5 +1,7 @@
 plugins {
     id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.plugin.compose"
 }
 
 // Versioning: releases start at 0.1.0 and bump the patch number each time
@@ -7,7 +9,7 @@ plugins {
 // -PappVersionName=X.Y.Z; versionCode is derived from it (0.1.0 -> 100,
 // 0.1.1 -> 101) so every release can upgrade the previous one. Local builds
 // without the property use the current release version below.
-def appVersionName = (project.findProperty("appVersionName") ?: "0.1.32").toString()
+def appVersionName = (project.findProperty("appVersionName") ?: "0.1.33").toString()
 def appVersionCode = appVersionName.tokenize(".").collect { it as int }.with {
     it[0] * 10000 + it[1] * 100 + it[2]
 }
@@ -52,6 +54,7 @@ android {
     buildFeatures {
         aidl true
         buildConfig true
+        compose true
     }
 
     compileOptions {
@@ -60,7 +63,18 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
+    implementation platform("androidx.compose:compose-bom:2025.10.01")
+    implementation "androidx.activity:activity-compose:1.11.0"
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.compose.material:material-icons-extended"
     implementation "dev.rikka.shizuku:api:13.1.5"
     implementation "dev.rikka.shizuku:provider:13.1.5"
     testImplementation "junit:junit:4.13.2"

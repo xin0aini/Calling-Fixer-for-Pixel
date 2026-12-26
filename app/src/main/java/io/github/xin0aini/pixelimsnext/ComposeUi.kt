@@ -1,0 +1,1206 @@
+package io.github.xin0aini.pixelimsnext
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Compose rendering layer. All logic stays in MainActivity / PrivService. */
+object ComposeUi {
+
+    class UiState {
+        var status by mutableStateOf<String?>(null)
+        var message by mutableStateOf<String?>(null)
+        var log by mutableStateOf("")
+        var shizukuText by mutableStateOf("")
+        var shizukuOk by mutableStateOf(false)
+        var themeId by mutableStateOf("pinkblue")
+        var splash by mutableStateOf(false)
+        var latencyRunning by mutableStateOf(false)
+        var latency by mutableStateOf<String?>(null)
+    }
+
+    @JvmStatic fun createState(): Any = UiState()
+    private fun st(o: Any) = o as UiState
+    @JvmStatic fun setStatus(o: Any, v: String?) { st(o).status = v }
+    @JvmStatic fun setMessage(o: Any, v: String?) { st(o).message = v }
+    @JvmStatic fun setLog(o: Any, v: String) { st(o).log = v }
+    @JvmStatic fun setShizuku(o: Any, text: String, ok: Boolean) {
+        st(o).shizukuText = text; st(o).shizukuOk = ok
+    }
+    @JvmStatic fun setThemeId(o: Any, v: String) { st(o).themeId = v }
+    @JvmStatic fun setSplash(o: Any, v: Boolean) { st(o).splash = v }
+    @JvmStatic fun setLatencyRunning(o: Any, v: Boolean) {
+        st(o).latencyRunning = v; if (v) st(o).latency = null
+    }
+    @JvmStatic fun setLatency(o: Any, v: String) {
+        st(o).latencyRunning = false; st(o).latency = v
+    }
+
+    private data class Pal(
+        val bg: Color, val card: Color, val accent: Color, val row: Color,
+        val trackOn: Color, val trackOff: Color, val text: Color, val sub: Color,
+        val ok: Color, val bad: Color, val night: Boolean
+    )
+
+    private fun pal(a: MainActivity): Pal {
+        val night = a.nightMode()
+        return Pal(
+            bg = Color(a.paletteColor(0)), card = Color(a.paletteColor(1)),
+            accent = Color(a.paletteColor(2)), row = Color(a.paletteColor(3)),
+            trackOn = Color(a.paletteColor(4)), trackOff = Color(a.paletteColor(5)),
+            text = if (night) Color(0xFFF5EEF0) else Color(0xFF2B211D),
+            sub = if (night) Color(0xFFB8A8AE) else Color(0xFF8A767E),
+            ok = Color(0xFF1FA463), bad = Color(0xFFD64541), night = night
+        )
+    }
+
+    @Composable
+    fun App(a: MainActivity) {
+        val s = st(a.uiState)
+        // Re-read palette when theme changes.
+        val themeId = s.themeId
+        val p = remember(themeId, a.nightMode()) { pal(a) }
+        var splashDone by remember { mutableStateOf(!s.splash) }
+        MaterialTheme(
+            colorScheme = if (p.night) darkColorScheme(
+                primary = p.accent, background = p.bg, surface = p.card
+            ) else lightColorScheme(
+                primary = p.accent, background = p.bg, surface = p.card
+            )
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Main(a, s, p)
+                AnimatedVisibility(
+                    visible = !splashDone,
+                    exit = fadeOut(tween(350))
+                ) {
+                    Splash(a) { splashDone = true }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Splash(a: MainActivity, done: () -> Unit) {
+        val anim = a.animOn()
+        val rot = rememberInfiniteTransition(label = "orbit")
+        val angle by rot.animateFloat(
+            0f, 360f,
+            infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "angle"
+        )
+        var titleIn by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(if (anim) 500 else 0); titleIn = true
+            delay(if (anim) 1050 else 0); done()
+        }
+        Box(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF120E1E), Color(0xFF241430), Color(0xFF0E2233))))
+                .clickable { done() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.size(150.dp)) {
+                    val c = center; val r = size.minDimension / 2.6f
+                    // aurora orbit ring segments
+                    for (i in 0 until 24) {
+                        val a0 = Math.toRadians((angle + i * 15).toDouble())
+                        val a1 = Math.toRadians((angle + i * 15 + 9).toDouble())
+                        val col = lerp(Color(0xFF6FC0F2), Color(0xFFF2789F), i / 24f)
+                        drawLine(
+                            col.copy(alpha = 0.35f + 0.65f * (i / 24f)),
+                            Offset(c.x + (r * cos(a0)).toFloat(), c.y + (r * sin(a0)).toFloat() * 0.62f),
+                            Offset(c.x + (r * cos(a1)).toFloat(), c.y + (r * sin(a1)).toFloat() * 0.62f),
+                            strokeWidth = 7f, cap = StrokeCap.Round
+                        )
+                    }
+                    // particles converging
+                    for (i in 0 until 28) {
+                        val t = ((angle / 360f) + i / 28f) % 1f
+                        val ang = i * 2.39996
+                        val dist = r * (1.5f - t)
+                        drawCircle(
+                            Color.White.copy(alpha = t * 0.8f), 2.5f,
+                            Offset(c.x + (dist * cos(ang)).toFloat(), c.y + (dist * sin(ang)).toFloat())
+                        )
+                    }
+                    // handset dot core
+                    drawCircle(Color.White, r * 0.34f, c)
+                    drawCircle(Color(0xFFF2789F), r * 0.2f, c)
+                }
+                Spacer(Modifier.height(18.dp))
+                AnimatedVisibility(titleIn, enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 2 }) {
+                    Text(
+                        buildAnnotatedString {
+                            append("Pixel IMS ")
+                            withStyle(SpanStyle(brush = Brush.horizontalGradient(
+                                listOf(Color(0xFFF2789F), Color(0xFF6FC0F2))))) { append("Next") }
+                        },
+                        color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+
+    private fun subsOf(status: String?): List<JSONObject> {
+        if (status == null) return emptyList()
+        val arr = try { JSONObject(status).optJSONArray("subs") } catch (e: Exception) { null }
+            ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    @Composable
+    private fun Main(a: MainActivity, s: UiState, p: Pal) {
+        val status = s.status
+        val subs = remember(status) { subsOf(status) }
+        var tab by remember { mutableIntStateOf(0) }
+        val tabCount = subs.size + 2
+        if (tab >= tabCount) tab = 0
+        val bgBrush = if (p.night) Brush.verticalGradient(
+            listOf(p.bg, p.row.copy(alpha = 0.55f), p.bg)
+        ) else Brush.verticalGradient(
+            listOf(Color(0xFFF9C9D8), Color(0xFFFDE7EE), Color(0xFFDCEEFF), Color(0xFFF5F7FF))
+        )
+        Box(Modifier.fillMaxSize().background(bgBrush)) {
+            Column(Modifier.fillMaxSize()) {
+                Header(a, s, p, showBadge = tab == 0)
+                Box(Modifier.weight(1f)) {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { dir * it / 3 } +
+                                fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(tween(240)) { -dir * it / 3 } + fadeOut(tween(180)))
+                        },
+                        label = "tab"
+                    ) { t ->
+                        when {
+                            t == 0 -> Home(a, s, p, subs)
+                            t == tabCount - 1 -> LogPage(a, s, p)
+                            else -> {
+                                val sub = subs.getOrNull(t - 1)
+                                if (sub == null) MessageCard(p, stringResource(R.string.sim_empty))
+                                else SimPage(a, p, sub)
+                            }
+                        }
+                    }
+                }
+                TabBar(a, p, subs, tab) { tab = it }
+            }
+        }
+    }
+
+    @Composable
+    private fun Header(a: MainActivity, s: UiState, p: Pal, showBadge: Boolean) {
+        var themeSheet by remember { mutableStateOf(false) }
+        var langSheet by remember { mutableStateOf(false) }
+        Column(
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // app icon block
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFF2789F), Color(0xFF9B7EDE), Color(0xFF3E9BE0)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(Modifier.size(34.dp)) {
+                        val c = center; val r = size.minDimension / 2.4f
+                        drawArc(Color.White, -30f, 300f, false,
+                            Offset(c.x - r, c.y - r * 0.62f), Size(r * 2, r * 1.24f),
+                            style = Stroke(4f, cap = StrokeCap.Round))
+                        drawCircle(Color.White, 4f, Offset(c.x + r * 0.72f, c.y - r * 0.45f))
+                        drawCircle(Color.White.copy(alpha = 0.9f), r * 0.3f, c)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        buildAnnotatedString {
+                            append("Pixel IMS ")
+                            withStyle(SpanStyle(brush = Brush.horizontalGradient(
+                                listOf(Color(0xFFF2789F), Color(0xFF3E9BE0))))) { append("Next") }
+                        },
+                        fontSize = 25.sp, fontWeight = FontWeight.Bold, color = p.text,
+                        maxLines = 1
+                    )
+                    Text(stringResource(R.string.app_subtitle_preview),
+                        fontSize = 13.sp, color = p.sub, maxLines = 1)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    if (showBadge && s.shizukuText.isNotEmpty()) {
+                        Pressable(onClick = { a.onShizukuBadge() }) {
+                            Row(
+                                Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (s.shizukuOk) Color(0xFFE2F5EA) else Color(0xFFFBE7E2))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape)
+                                    .background(if (s.shizukuOk) p.ok else p.bad))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Shizuku · ${s.shizukuText}", fontSize = 12.sp,
+                                    color = if (s.shizukuOk) Color(0xFF147A45) else p.bad,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Pressable(onClick = { themeSheet = true }) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(p.card.copy(alpha = 0.85f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(14.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(p.accent, p.trackOn))))
+                            Spacer(Modifier.width(6.dp))
+                            Text(a.themeLabelPublic(), fontSize = 12.sp, color = p.text)
+                            Icon(Icons.Filled.Palette, null, Modifier.size(14.dp), tint = p.sub)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { langSheet = true }) {
+                    Text(stringResource(R.string.language), color = p.accent, fontSize = 13.sp)
+                }
+                TextButton(onClick = { a.refreshNow() }) {
+                    Text(stringResource(R.string.refresh), color = p.accent, fontSize = 13.sp)
+                }
+            }
+        }
+        if (themeSheet) ThemeSheet(a, p) { themeSheet = false }
+        if (langSheet) LanguageSheet(a, p) { langSheet = false }
+    }
+
+    // ---- shared components ----
+
+    @Composable
+    private fun Pressable(onClick: () -> Unit, content: @Composable () -> Unit) {
+        val src = remember { MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.96f else 1f,
+            spring(dampingRatio = 0.55f, stiffness = 500f), label = "press")
+        Box(Modifier.scale(scale).clickable(src, null, onClick = onClick)) { content() }
+    }
+
+    @Composable
+    private fun Entrance(index: Int, content: @Composable () -> Unit) {
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { delay(index * 70L); shown = true }
+        val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(260), label = "in")
+        val off by animateFloatAsState(if (shown) 0f else 26f,
+            spring(dampingRatio = 0.8f, stiffness = 300f), label = "up")
+        Box(Modifier.alpha(alpha).offset(y = off.dp)) { content() }
+    }
+
+    @Composable
+    private fun GlassCard(p: Pal, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+        Column(
+            modifier.fillMaxWidth()
+                .shadow(10.dp, RoundedCornerShape(28.dp), clip = false)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.verticalGradient(listOf(
+                    p.card.copy(alpha = 0.96f), p.card.copy(alpha = 0.88f))))
+                .border(1.dp, Color.White.copy(alpha = if (p.night) 0.08f else 0.65f),
+                    RoundedCornerShape(28.dp))
+                .padding(18.dp),
+            content = content
+        )
+    }
+
+    @Composable
+    private fun IconBlock(p: Pal, icon: ImageVector) {
+        Box(
+            Modifier.size(46.dp).shadow(3.dp, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp)).background(p.card),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, Modifier.size(24.dp), tint = p.accent) }
+    }
+
+    @Composable
+    private fun FancySwitch(p: Pal, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val src = remember { MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        val thumbX by animateFloatAsState(if (checked) 22f else 2f,
+            spring(dampingRatio = 0.6f, stiffness = 450f), label = "thumb")
+        val track by animateColorAsState(if (checked) p.trackOn else p.trackOff,
+            tween(200), label = "track")
+        val glow by animateFloatAsState(if (checked) 0.35f else 0f, tween(240), label = "glow")
+        Box(
+            Modifier.width(52.dp).height(30.dp)
+                .scale(if (pressed) 0.94f else 1f)
+                .clip(RoundedCornerShape(50))
+                .background(track)
+                .border(1.dp, p.trackOn.copy(alpha = glow), RoundedCornerShape(50))
+                .clickable(src, null) { onChange(!checked) }
+        ) {
+            Box(
+                Modifier.offset(x = thumbX.dp, y = 2.dp).size(26.dp)
+                    .shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White)
+            )
+        }
+    }
+
+    @Composable
+    private fun SwitchRow(
+        p: Pal, icon: ImageVector, title: String, hint: String?,
+        checked: Boolean, onChange: (Boolean) -> Unit
+    ) {
+        var local by remember(title, checked) { mutableStateOf(checked) }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(p.row, p.row.copy(alpha = 0.72f))))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconBlock(p, icon)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.text)
+                if (!hint.isNullOrEmpty()) Text(hint, fontSize = 13.sp, color = p.sub)
+            }
+            Spacer(Modifier.width(8.dp))
+            FancySwitch(p, local) { local = it; onChange(it) }
+        }
+    }
+
+    @Composable
+    private fun SelectRow(
+        p: Pal, icon: ImageVector, title: String, hint: String, onClick: () -> Unit
+    ) {
+        Pressable(onClick) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(p.row, p.row.copy(alpha = 0.72f))))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconBlock(p, icon)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.text)
+                    Text(hint, fontSize = 13.sp, color = p.sub)
+                }
+                Icon(Icons.Filled.ChevronRight, null, tint = p.sub)
+            }
+        }
+    }
+
+    @Composable
+    private fun GradientButton(text: String, icon: ImageVector?, modifier: Modifier, onClick: () -> Unit) {
+        Pressable(onClick) {
+            Row(
+                modifier.height(54.dp).clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(
+                        Color(0xFFF2789F), Color(0xFFC86DD7), Color(0xFF8E7CE8))))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    @Composable
+    private fun SoftButton(p: Pal, text: String, icon: ImageVector?, modifier: Modifier, onClick: () -> Unit) {
+        Pressable(onClick) {
+            Row(
+                modifier.height(54.dp).clip(RoundedCornerShape(50))
+                    .background(p.card.copy(alpha = 0.92f))
+                    .border(1.dp, p.row, RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(19.dp), tint = p.text)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(text, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+    @Composable
+    private fun SignalGroup(p: Pal, big: Boolean, techLabel: String, active: Boolean) {
+        val t = rememberInfiniteTransition(label = "sig")
+        val phase by t.animateFloat(0f, 4f,
+            infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "phase")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(if (big) 34.dp else 20.dp)) {
+                val col = if (active) Color(0xFF3E9BE0) else p.sub
+                for (i in 0 until 3) {
+                    val r = size.minDimension * (0.22f + i * 0.17f)
+                    val a = if (phase > i) 1f else 0.3f
+                    drawArc(col.copy(alpha = a), 215f, 110f, false,
+                        Offset(center.x - r, center.y - r * 0.35f), Size(r * 2, r * 2),
+                        style = Stroke(if (big) 5f else 3.5f, cap = StrokeCap.Round))
+                }
+                drawCircle(col, if (big) 4f else 2.5f, Offset(center.x, center.y + size.minDimension * 0.28f))
+            }
+            Spacer(Modifier.width(3.dp))
+            Canvas(Modifier.size(width = if (big) 26.dp else 16.dp, height = if (big) 24.dp else 15.dp)) {
+                val col = if (active) Color(0xFF3E9BE0) else p.sub
+                val bw = size.width / 5f
+                for (i in 0 until 4) {
+                    val h = size.height * (0.35f + i * 0.2f)
+                    val a = if (phase > i - 0.5f) 1f else 0.3f
+                    drawRoundRect(col.copy(alpha = a),
+                        Offset(i * bw * 1.25f, size.height - h), Size(bw, h),
+                        androidx.compose.ui.geometry.CornerRadius(2f, 2f))
+                }
+            }
+            if (techLabel.isNotEmpty()) {
+                Text(techLabel, fontSize = if (big) 15.sp else 12.sp,
+                    fontWeight = FontWeight.Bold, color = p.accent)
+            }
+        }
+    }
+
+    @Composable
+    private fun MessageCard(p: Pal, msg: String) {
+        Box(Modifier.fillMaxSize().padding(20.dp)) {
+            GlassCard(p) { Text(msg, fontSize = 15.sp, color = p.text) }
+        }
+    }
+
+    // ---- home ----
+
+    @Composable
+    private fun Home(a: MainActivity, s: UiState, p: Pal, subs: List<JSONObject>) {
+        val status = s.status
+        if (status == null) {
+            MessageCard(p, s.message ?: stringResource(R.string.shizuku_connecting))
+            return
+        }
+        val root = remember(status) { try { JSONObject(status) } catch (e: Exception) { JSONObject() } }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item { Entrance(0) { StatusCard(a, p, root, subs) } }
+            item { Entrance(1) { QuickCard(a, p, root, subs) } }
+            item { Entrance(2) { NetworkCard(a, s, p, root) } }
+            item { Entrance(3) { VpnCard(a, p, root) } }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+    }
+
+    @Composable
+    private fun StatusCard(a: MainActivity, p: Pal, root: JSONObject, subs: List<JSONObject>) {
+        val target = subs.firstOrNull { !it.optBoolean("isDefaultData") }
+        val dataSim = subs.firstOrNull { it.optBoolean("isDefaultData") }
+        GlassCard(p) {
+            if (target == null) {
+                Text("✗  " + stringResource(R.string.banner_no_sim),
+                    fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.bad)
+                return@GlassCard
+            }
+            val tech = target.optInt("imsTech", -1)
+            val ok = target.optBoolean("imsRegistered") && (tech == 1 || tech == 2)
+            val techLabel = when {
+                subs.any { it.optInt("imsTech", -1) == 3 } -> "5G"
+                subs.any { it.optInt("imsTech", -1) == 0 } -> "4G"
+                else -> "5G"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // breathing check circle
+                val t = rememberInfiniteTransition(label = "breath")
+                val scale by t.animateFloat(1f, if (ok && a.animOn()) 1.07f else 1f,
+                    infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "bs")
+                val halo by t.animateFloat(0.12f, if (ok && a.animOn()) 0.3f else 0.12f,
+                    infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "halo")
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(72.dp).clip(CircleShape)
+                        .background((if (ok) p.ok else p.bad).copy(alpha = halo)))
+                    Box(
+                        Modifier.size(58.dp).scale(scale).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(
+                                if (ok) Color(0xFF2ECC71) else Color(0xFFE57373),
+                                if (ok) Color(0xFF1FA463) else p.bad))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(if (ok) Icons.Filled.Check else Icons.Filled.PriorityHigh,
+                            null, Modifier.size(32.dp), tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (ok) stringResource(R.string.banner_ok)
+                            else stringResource(R.string.banner_bad, target.optString("name")),
+                            fontSize = 21.sp, fontWeight = FontWeight.Bold, color = p.text
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        SignalGroup(p, false, techLabel, ok)
+                    }
+                    Text(stringResource(R.string.status_subtitle), fontSize = 13.sp, color = p.sub)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pill(p, stringResource(
+                            if (target.optBoolean("imsRegistered")) R.string.badge_ims_on
+                            else R.string.badge_ims_off), ok)
+                        if (ok) Pill(p, if (tech == 2)
+                            stringResource(R.string.via_cross_sim, dataSim?.optString("name") ?: "?")
+                            else stringResource(R.string.via_wifi), true)
+                    }
+                }
+                SignalGroup(p, true, techLabel, ok)
+            }
+            // feature capsules
+            val caps = listOf("volte" to Icons.Filled.Phone, "vowifi" to Icons.Filled.Wifi,
+                "vonr" to Icons.Filled.SignalCellularAlt, "crossSimCarrier" to Icons.Filled.SimCard)
+            val effAll = subs.joinToString(" · ") { it.optString("effectiveFeatures", "") }
+            Spacer(Modifier.height(12.dp))
+            FlowRowCapsules(p, caps.filter { effAll.contains(it.first) }
+                .map { a.featureShortPublic(it.first) to it.second })
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = p.row)
+            subs.forEach { o ->
+                val eff = o.optString("effectiveFeatures", "")
+                if (eff.isNotEmpty()) {
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(p.row)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            Text(o.optString("name"), fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold, color = p.text)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            eff.split(" · ").joinToString(" · ") { a.featureShortPublic(it.trim()) },
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ok,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            val problems = remember(root.toString()) { a.problemsFor(root.toString()).toList() }
+            problems.forEach {
+                Text("·  $it", fontSize = 13.sp, color = p.text,
+                    modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun Pill(p: Pal, text: String, ok: Boolean) {
+        Box(Modifier.clip(RoundedCornerShape(50))
+            .background(if (ok) Color(0xFFE2F5EA) else Color(0xFFFBE7E2))
+            .padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = if (ok) Color(0xFF147A45) else p.bad)
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun FlowRowCapsules(p: Pal, items: List<Pair<String, ImageVector>>) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { (label, icon) ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(Color(0xFFE7F7EE))
+                        .border(1.dp, Color(0xFFBDE8CF), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = Color(0xFF1FA463))
+                    Spacer(Modifier.width(6.dp))
+                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF147A45))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun QuickCard(a: MainActivity, p: Pal, root: JSONObject, subs: List<JSONObject>) {
+        var countrySheet by remember { mutableStateOf(false) }
+        var factoryConfirm by remember { mutableStateOf(false) }
+        var autoApply by remember { mutableStateOf(a.prefBool("autoApply", false)) }
+        var autoUpdate by remember { mutableStateOf(a.prefBool("autoUpdate", true)) }
+        val iwlan = root.optBoolean("vpnByGoogleExcludesIwlan")
+        val onCount = listOf(iwlan, autoApply, autoUpdate).count { it }
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.quick_settings), fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.enabled_count, onCount, 3),
+                    fontSize = 13.sp, color = p.sub)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GradientButton(stringResource(R.string.enable_selected), Icons.Filled.Bolt,
+                    Modifier.weight(1f)) { a.enableSelectedNow() }
+                SoftButton(p, stringResource(R.string.factory_reset), Icons.Filled.RestartAlt,
+                    Modifier.weight(1f)) { factoryConfirm = true }
+            }
+            Spacer(Modifier.height(10.dp))
+            GlassCard(p) {
+                SelectRow(p, Icons.Filled.MusicNote, stringResource(R.string.tiktok_country),
+                    stringResource(R.string.tiktok_country_hint,
+                        "${a.tiktokCountryLabel()} (${a.tiktokCountryCode()})")) {
+                    countrySheet = true
+                }
+                SwitchRow(p, Icons.Filled.Shield, stringResource(R.string.iwlan_excluded),
+                    stringResource(R.string.iwlan_excluded_hint), iwlan) { a.toggleIwlan(it) }
+                SwitchRow(p, Icons.Filled.AutoAwesome, stringResource(R.string.auto_apply),
+                    stringResource(R.string.auto_apply_hint), autoApply) {
+                    autoApply = it; a.toggleAutoApply(it)
+                }
+                SoftButton(p, stringResource(R.string.auto_apply_now), null,
+                    Modifier.fillMaxWidth()) { a.applyLastNow() }
+                Spacer(Modifier.height(6.dp))
+                SwitchRow(p, Icons.Filled.Download, stringResource(R.string.auto_update),
+                    stringResource(R.string.auto_update_hint, BuildConfig.VERSION_NAME),
+                    autoUpdate) { autoUpdate = it; a.toggleAutoUpdate(it) }
+                SoftButton(p, stringResource(R.string.check_update), null,
+                    Modifier.fillMaxWidth()) { a.checkUpdateNow() }
+            }
+        }
+        if (countrySheet) CountrySheet(a, p) { countrySheet = false }
+        if (factoryConfirm) {
+            AlertDialog(
+                onDismissRequest = { factoryConfirm = false },
+                title = { Text(stringResource(R.string.factory_confirm_title)) },
+                text = { Text(stringResource(R.string.factory_confirm_message)) },
+                confirmButton = {
+                    TextButton(onClick = { factoryConfirm = false; a.factoryResetNow() }) {
+                        Text(stringResource(R.string.factory_reset))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { factoryConfirm = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
+            )
+        }
+    }
+
+    @Composable
+    private fun NetworkCard(a: MainActivity, s: UiState, p: Pal, root: JSONObject) {
+        var sheet by remember { mutableStateOf(false) }
+        val preset = root.optString("captivePortalPreset", "default")
+        GlassCard(p) {
+            Text(stringResource(R.string.section_network), fontSize = 17.sp,
+                fontWeight = FontWeight.Bold, color = p.text)
+            Spacer(Modifier.height(8.dp))
+            SelectRow(p, Icons.Filled.Public, stringResource(R.string.captive_portal_fix),
+                stringResource(R.string.captive_portal_preset_current,
+                    CaptivePresets.NAMES[CaptivePresets.indexOf(preset)])) { sheet = true }
+            SoftButton(p,
+                if (s.latencyRunning) stringResource(R.string.captive_latency_testing)
+                else stringResource(R.string.captive_latency_test),
+                Icons.Filled.Speed, Modifier.fillMaxWidth()) {
+                if (!s.latencyRunning) a.testCaptiveLatency()
+            }
+            if (s.latencyRunning) {
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.trackOn)
+            }
+            val lat = s.latency
+            if (lat != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.captive_latency_title), fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold, color = p.text)
+                lat.lines().forEachIndexed { i, line ->
+                    val parts = line.split("\t")
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (i == 0) Icon(Icons.Filled.Bolt, null,
+                            Modifier.size(16.dp), tint = p.ok)
+                        Text(parts.getOrElse(0) { "" }, fontSize = 14.sp, color = p.text,
+                            modifier = Modifier.weight(1f).padding(start = if (i == 0) 4.dp else 20.dp))
+                        Text(parts.getOrElse(1) { "" }, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (i == 0) p.ok else p.sub)
+                    }
+                }
+            }
+        }
+        if (sheet) CaptiveSheet(a, p, preset) { sheet = false }
+    }
+
+    @Composable
+    private fun VpnCard(a: MainActivity, p: Pal, root: JSONObject) {
+        var csv by remember { mutableStateOf(a.carrierCsvValue()) }
+        GlassCard(p) {
+            Text(stringResource(R.string.vpn), fontSize = 17.sp,
+                fontWeight = FontWeight.Bold, color = p.text)
+            val vpns = root.optJSONArray("vpns")
+            if (vpns == null || vpns.length() == 0) {
+                StatusRow(p, stringResource(R.string.current_vpn),
+                    stringResource(R.string.none), true)
+            } else {
+                for (i in 0 until vpns.length()) {
+                    val v = vpns.optJSONObject(i) ?: continue
+                    Text(a.appLabelPublic(v.optString("owner", "?")),
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.text,
+                        modifier = Modifier.padding(top = 6.dp))
+                    val bypass = !v.optBoolean("coversUid1000")
+                    StatusRow(p, stringResource(R.string.iwlan_bypasses_vpn),
+                        stringResource(if (bypass) R.string.yes else R.string.no), bypass)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = p.row)
+            Text(stringResource(R.string.vpn_by_google_list), fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, color = p.text,
+                modifier = Modifier.padding(top = 10.dp))
+            if (!root.has("vpnExclusionError")) {
+                Text(stringResource(R.string.carrier_list_hint), fontSize = 12.sp,
+                    color = p.sub, modifier = Modifier.padding(vertical = 8.dp))
+                OutlinedTextField(csv, { csv = it }, Modifier.fillMaxWidth(),
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp))
+                Spacer(Modifier.height(8.dp))
+                SoftButton(p, stringResource(R.string.carrier_list_button), null,
+                    Modifier.fillMaxWidth()) { a.injectCarrier(csv) }
+                val list = root.optJSONArray("exclusionList")
+                val pkgs = mutableListOf<String>()
+                if (list != null) for (i in 0 until list.length()) pkgs.add(list.optString(i))
+                if (pkgs.remove(PrivService.IWLAN)) pkgs.add(0, PrivService.IWLAN)
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.excluded_count, pkgs.size, pkgs.size),
+                    fontSize = 13.sp, color = p.sub, modifier = Modifier.padding(top = 12.dp))
+                pkgs.forEach { pkg ->
+                    val iwlan = pkg == PrivService.IWLAN
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (iwlan) p.row else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Apps, null, Modifier.size(22.dp),
+                            tint = if (iwlan) p.accent else p.sub)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(if (iwlan) stringResource(R.string.iwlan_label)
+                                else a.appLabelPublic(pkg),
+                                fontSize = 14.sp, color = if (iwlan) p.accent else p.text,
+                                fontWeight = if (iwlan) FontWeight.Bold else FontWeight.Normal)
+                            Text(pkg, fontSize = 11.sp, color = p.sub)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StatusRow(p: Pal, label: String, value: String, ok: Boolean) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(label, fontSize = 14.sp, color = p.text, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = if (ok) p.ok else p.bad)
+        }
+    }
+
+    // ---- SIM page ----
+
+    @Composable
+    private fun SimPage(a: MainActivity, p: Pal, o: JSONObject) {
+        val sub = o.optInt("subId")
+        val isData = o.optBoolean("isDefaultData")
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Entrance(0) {
+                    GlassCard(p) {
+                        Text(
+                            if (isData) stringResource(R.string.sim_data, o.optString("name"))
+                            else o.optString("name"),
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = p.text)
+                        Text(stringResource(R.string.sim_meta, sub, o.optString("slot")),
+                            fontSize = 12.sp, color = p.sub)
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.section_calling).uppercase(),
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                        if (!isData) {
+                            SwitchRow(p, Icons.Filled.SwapHoriz,
+                                stringResource(R.string.auto_switch),
+                                stringResource(R.string.auto_switch_hint),
+                                o.optBoolean("autoDataSwitch")) {
+                                a.toggleSimField(sub, "autoDataSwitch", it)
+                            }
+                            SwitchRow(p, Icons.Filled.CellTower,
+                                stringResource(R.string.network_block),
+                                stringResource(R.string.network_block_hint),
+                                o.optBoolean("networkBlocked")) {
+                                a.toggleSimField(sub, "networkBlock", it)
+                            }
+                        }
+                        SwitchRow(p, Icons.Filled.SimCard, stringResource(R.string.cross_sim),
+                            null, o.optBoolean("crossSim")) {
+                            a.toggleSimField(sub, "crossSim", it)
+                        }
+                        if (!isData && o.has("wfcEnabled")) {
+                            SwitchRow(p, Icons.Filled.Wifi, stringResource(R.string.wfc),
+                                stringResource(R.string.wfc_hint),
+                                o.optBoolean("wfcEnabled")) {
+                                a.toggleSimField(sub, "wfcEnabled", it)
+                            }
+                            SwitchRow(p, Icons.Filled.Public,
+                                stringResource(R.string.wfc_roaming),
+                                stringResource(R.string.wfc_roaming_hint),
+                                o.optBoolean("wfcRoamingEnabled")) {
+                                a.toggleSimField(sub, "wfcRoamingEnabled", it)
+                            }
+                        }
+                    }
+                }
+            }
+            val feats = o.optJSONObject("features")
+            if (feats != null) {
+                item {
+                    Entrance(1) {
+                        GlassCard(p) {
+                            Text(stringResource(R.string.section_ims).uppercase(),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                            val eff = o.optString("effectiveFeatures", "")
+                            if (eff.isNotEmpty()) {
+                                Text(
+                                    buildAnnotatedString {
+                                        append(stringResource(R.string.effective_label))
+                                        withStyle(SpanStyle(color = p.ok,
+                                            fontWeight = FontWeight.Bold)) {
+                                            append(eff.split(" · ").joinToString(" · ") {
+                                                a.featureShortPublic(it.trim())
+                                            })
+                                        }
+                                    },
+                                    fontSize = 13.sp, color = p.sub,
+                                    modifier = Modifier.padding(vertical = 6.dp))
+                            }
+                            a.featureIds().filter { feats.has(it) }.forEach { id ->
+                                SwitchRow(p, featureIcon(id), a.featureLabelPublic(id),
+                                    a.featureHintPublic(id), feats.optBoolean(id)) {
+                                    a.toggleFeature(sub, id, it)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            SoftButton(p, stringResource(R.string.reset_features), null,
+                                Modifier.fillMaxWidth()) { a.resetFeatures(sub) }
+                        }
+                    }
+                }
+            }
+            item {
+                Entrance(2) {
+                    GlassCard(p) {
+                        if (o.has("crossSimAvailable")) {
+                            val v = o.optBoolean("crossSimAvailable")
+                            StatusRow(p, stringResource(R.string.carrier_allows),
+                                stringResource(if (v) R.string.yes else R.string.no), v)
+                        }
+                        if (o.has("wfcAvailable")) {
+                            val v = o.optBoolean("wfcAvailable")
+                            StatusRow(p, stringResource(R.string.carrier_allows_wfc),
+                                stringResource(if (v) R.string.yes else R.string.no), v)
+                        }
+                        if (!isData && o.has("servingOperator")) {
+                            val serving = o.optString("servingOperator")
+                            val abroad = WfcDiagnosis.isCampedAbroad(
+                                o.optString("homeMcc", null), serving,
+                                o.optBoolean("networkRoaming"))
+                            StatusRow(p, stringResource(R.string.serving_network),
+                                if (serving.isEmpty()) stringResource(R.string.none)
+                                else serving + if (abroad)
+                                    " · " + stringResource(R.string.roaming) else "",
+                                !abroad)
+                        }
+                        val reg = o.optBoolean("imsRegistered")
+                        StatusRow(p, stringResource(R.string.ims),
+                            if (reg) a.imsTechPublic(o.optInt("imsTech", -1))
+                            else stringResource(R.string.tech_none), reg)
+                        val iw = o.optJSONObject("iwlan")
+                        if (iw != null && !isData) {
+                            val net = iw.optBoolean("networkConnected")
+                            val epdg = iw.optBoolean("epdgConnected")
+                            StatusRow(p, stringResource(R.string.iwlan_network),
+                                stringResource(if (net) R.string.available else R.string.unavailable), net)
+                            StatusRow(p, stringResource(R.string.epdg_tunnel),
+                                if (epdg) stringResource(R.string.epdg_connected,
+                                    iw.optString("ikeNetwork"))
+                                else stringResource(R.string.epdg_disconnected), epdg)
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+    }
+
+    private fun featureIcon(id: String): ImageVector = when (id) {
+        "volte", "vonr" -> Icons.Filled.Phone
+        "vowifi" -> Icons.Filled.Wifi
+        "vilte" -> Icons.Filled.Videocam
+        "ut" -> Icons.Filled.SettingsPhone
+        "crossSimCarrier" -> Icons.Filled.SimCard
+        "wfcRoamingCarrier" -> Icons.Filled.Public
+        "ussdIms" -> Icons.Filled.Dialpad
+        "nrSa", "nrSignalBars" -> Icons.Filled.SignalCellularAlt
+        "ltePlus" -> Icons.Filled.SignalCellularAlt
+        "apnEdit" -> Icons.Filled.Router
+        "tiktokFix" -> Icons.Filled.MusicNote
+        else -> Icons.Filled.Tune
+    }
+
+    // ---- log / tabs / sheets ----
+
+    @Composable
+    private fun LogPage(a: MainActivity, s: UiState, p: Pal) {
+        val lines = remember(s.log) { if (s.log.isEmpty()) emptyList() else s.log.lines() }
+        val state = rememberLazyListState()
+        LaunchedEffect(lines.size) {
+            if (lines.isNotEmpty()) state.animateScrollToItem(lines.size - 1)
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 6.dp)) {
+            GlassCard(p, Modifier.weight(1f)) {
+                Text(stringResource(R.string.log_title), fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold, color = p.text)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false), state = state) {
+                    itemsIndexed(lines) { _, line ->
+                        Text(line, fontSize = 12.sp, color = p.sub,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            SoftButton(p, stringResource(R.string.log_clear), Icons.Filled.Delete,
+                Modifier.fillMaxWidth()) { a.clearLog() }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+
+    @Composable
+    private fun TabBar(a: MainActivity, p: Pal, subs: List<JSONObject>, tab: Int, onTab: (Int) -> Unit) {
+        val labels = listOf(stringResource(R.string.tab_home)) +
+            subs.map { it.optString("name") } + listOf(stringResource(R.string.tab_log))
+        val icons = listOf(Icons.Filled.Home) +
+            subs.map { Icons.Filled.SimCard } + listOf(Icons.Filled.ListAlt)
+        Box(Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .background(p.card.copy(alpha = 0.92f))
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                labels.forEachIndexed { i, label ->
+                    val selected = i == tab
+                    val bg by animateColorAsState(
+                        if (selected) p.accent else Color.Transparent, tween(220), label = "tab")
+                    Pressable(onClick = { onTab(i) }) {
+                        Column(
+                            Modifier.clip(RoundedCornerShape(50)).background(bg)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(icons[i], null, Modifier.size(21.dp),
+                                tint = if (selected) Color.White else p.sub)
+                            Text(label, fontSize = 12.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) Color.White else p.sub)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun Sheet(p: Pal, title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            containerColor = p.card.copy(alpha = 0.97f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)) {
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.text,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(14.dp))
+                content()
+            }
+        }
+    }
+
+    @Composable
+    private fun TileGrid(
+        p: Pal, items: List<Triple<String, String, Boolean>>, onPick: (Int) -> Unit
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowItems.forEach { (title, sub, selected) ->
+                        val idx = items.indexOfFirst { it.first == title && it.second == sub }
+                        Pressable(onClick = { onPick(idx) }) {
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                                    .background(if (selected) p.row else p.bg.copy(alpha = 0.6f))
+                                    .padding(16.dp)
+                            ) {
+                                Text(title, fontSize = 15.sp, color = p.text,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                Spacer(Modifier.height(14.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(sub, fontSize = 12.sp, color = p.sub,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (selected) Icon(Icons.Filled.Check, null,
+                                        Modifier.size(18.dp), tint = p.accent)
+                                }
+                            }
+                        }
+                    }
+                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ThemeSheet(a: MainActivity, p: Pal, onDismiss: () -> Unit) {
+        val ids = a.themeIds(); val names = a.themeNames()
+        Sheet(p, stringResource(R.string.theme), onDismiss) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ids.indices.chunked(2).forEach { rowIdx ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowIdx.forEach { i ->
+                            val selected = ids[i] == a.themeId()
+                            Pressable(onClick = { a.selectTheme(ids[i]); onDismiss() }) {
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                                        .background(if (selected) p.row else p.bg.copy(alpha = 0.6f))
+                                        .padding(16.dp)
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        a.themeSwatches(i).forEach { c ->
+                                            Box(Modifier.size(22.dp).clip(CircleShape)
+                                                .background(Color(c)))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(names[i], fontSize = 15.sp, color = p.text,
+                                            fontWeight = if (selected) FontWeight.Bold
+                                            else FontWeight.Normal,
+                                            modifier = Modifier.weight(1f))
+                                        if (selected) Icon(Icons.Filled.Check, null,
+                                            Modifier.size(18.dp), tint = p.accent)
+                                    }
+                                }
+                            }
+                        }
+                        if (rowIdx.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LanguageSheet(a: MainActivity, p: Pal, onDismiss: () -> Unit) {
+        val cur = a.languageTag()
+        val items = listOf(
+            Triple(stringResource(R.string.language_system), "", cur.isEmpty()),
+            Triple("English", "en", cur.startsWith("en")),
+            Triple("中文", "zh-CN", cur.startsWith("zh"))
+        )
+        Sheet(p, stringResource(R.string.language), onDismiss) {
+            TileGrid(p, items) { i -> a.setLanguageTag(items[i].second); onDismiss() }
+        }
+    }
+
+    @Composable
+    private fun CountrySheet(a: MainActivity, p: Pal, onDismiss: () -> Unit) {
+        val countries = a.tiktokCountries(); val flags = a.tiktokFlags()
+        val items = countries.indices.map { i ->
+            Triple("${flags[i]} ${countries[i][1]}", countries[i][0],
+                countries[i][0] == a.tiktokCountryCode())
+        }
+        Sheet(p, stringResource(R.string.tiktok_country), onDismiss) {
+            TileGrid(p, items) { i -> a.selectCountry(countries[i][0]); onDismiss() }
+        }
+    }
+
+    @Composable
+    private fun CaptiveSheet(a: MainActivity, p: Pal, current: String, onDismiss: () -> Unit) {
+        val items = CaptivePresets.IDS.indices.map { i ->
+            Triple(CaptivePresets.NAMES[i],
+                CaptivePresets.HOSTS[i] ?: stringResource(R.string.captive_preset_default_hint),
+                CaptivePresets.IDS[i] == current)
+        }
+        Sheet(p, stringResource(R.string.captive_portal_fix), onDismiss) {
+            TileGrid(p, items) { i -> a.selectCaptive(CaptivePresets.IDS[i]); onDismiss() }
+        }
+    }
+}

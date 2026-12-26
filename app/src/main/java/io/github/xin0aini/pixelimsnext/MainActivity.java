@@ -1,7 +1,8 @@
 package io.github.xin0aini.pixelimsnext;
 
 import android.annotation.TargetApi;
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.compose.setContent;
 import android.app.AlertDialog;
 import android.app.LocaleManager;
 import android.content.ComponentName;
@@ -61,7 +62,8 @@ import java.util.function.Consumer;
 
 import rikka.shizuku.Shizuku;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
+    public final Object uiState = ComposeUi.createState();
 
     private static final int SHIZUKU_REQUEST = 1;
     private static final long POLL_MS = 5000;
@@ -152,9 +154,10 @@ public class MainActivity extends Activity {
         getWindow().getInsetsController().setSystemBarsAppearance(
                 night ? 0 : android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
-        setContentView(buildShell());
-        if (savedInstanceState == null) showSplash();
-        showMessage(getString(R.string.shizuku_connecting));
+        ComposeUi.setSplash(uiState, savedInstanceState == null && animEnabled());
+        ComposeUi.setThemeId(uiState, theme());
+        ComposeUi.setMessage(uiState, getString(R.string.shizuku_connecting));
+        setContent(() -> { ComposeUi.App(this); return kotlin.Unit.INSTANCE; });
         Shizuku.addRequestPermissionResultListener(permissionResult);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
         if (prefs().getBoolean("autoUpdate", true)) checkForUpdate(false);
@@ -222,7 +225,6 @@ public class MainActivity extends Activity {
 
     /** Compact Shizuku badge beside the title; tap runs the needed activation step. */
     private void updateShizukuCard() {
-        if (shizukuBadge == null) return;
         main.post(() -> {
             boolean installed = shizukuInstalled();
             boolean running = installed && Shizuku.pingBinder();
@@ -233,11 +235,7 @@ public class MainActivity extends Activity {
                     : !running ? R.string.shizuku_state_stopped
                     : !granted ? R.string.shizuku_state_unauthorized
                     : R.string.shizuku_state_ready;
-            shizukuBadge.setText("Shizuku · " + getString(stateRes));
-            shizukuBadge.setTextColor(color(ready || granted ? R.color.ok : R.color.bad));
-            shizukuBadge.setBackground(rounded(
-                    color(ready || granted ? R.color.ok_bg : R.color.bad_bg), 12));
-            shizukuBadge.setVisibility(selectedTab == 0 ? View.VISIBLE : View.GONE);
+            ComposeUi.setShizuku(uiState, getString(stateRes), ready || granted);
         });
     }
 
@@ -300,7 +298,8 @@ public class MainActivity extends Activity {
         if (logBuffer.length() > 30000) {
             logBuffer.delete(0, logBuffer.length() - 30000);
         }
-        if (logView != null) logView.setText(logBuffer.toString());
+        String snapshot = logBuffer.toString();
+        main.post(() -> ComposeUi.setLog(uiState, snapshot));
     }
 
     /** Turns the service's JSON events into localized log lines. */
@@ -468,16 +467,7 @@ public class MainActivity extends Activity {
                 return;
             }
             main.post(() -> {
-                // Redrawing rebuilds every view, so skip it when nothing changed or while typing.
-                if (raw.equals(lastStatus) || getCurrentFocus() instanceof EditText
-                        || opsInFlight.get() > 0 || settingsRunning) return;
-                if (selectedTab == simCount + 1 && simCount > 0 || selectedTab == 1 && simCount == 0) {
-                    // Don't rebuild the log tab on status polls (scroll jumps);
-                    // keep the status for when the user switches back.
-                    lastStatus = raw;
-                    lastStatusJson = status;
-                    return;
-                }
+                if (raw.equals(lastStatus)) return;
                 lastStatus = raw;
                 render(status);
             });
@@ -1459,10 +1449,7 @@ public class MainActivity extends Activity {
 
     private void showMessage(String message) {
         lastStatus = null;
-        content.removeAllViews();
-        LinearLayout c = card(null);
-        c.addView(text(message, 15, R.color.text, false));
-        content.addView(c);
+        main.post(() -> ComposeUi.setMessage(uiState, message));
     }
 
     // ---- rendering ----
@@ -1480,62 +1467,15 @@ public class MainActivity extends Activity {
 
     private void render(JSONObject s) {
         lastStatusJson = s;
-        content.removeAllViews();
         if (s.has("error")) {
             showMessage(getString(R.string.error, s.optString("error")));
             return;
         }
         JSONArray subs = s.optJSONArray("subs");
-        if (subs == null) subs = new JSONArray();
-
-        JSONObject target = null;
-        String dataSimName = "?";
-        for (int i = 0; i < subs.length(); i++) {
-            JSONObject o = subs.optJSONObject(i);
-            if (o == null) continue;
-            if (o.optBoolean("isDefaultData")) {
-                dataSimName = o.optString("name", dataSimName);
-            } else if (target == null) {
-                target = o;
-            }
-        }
-        JSONArray vpns = s.optJSONArray("vpns");
-        boolean vpnBlocksIwlan = false;
-        for (int i = 0; vpns != null && i < vpns.length(); i++) {
-            if (vpns.optJSONObject(i).optBoolean("coversUid1000")) vpnBlocksIwlan = true;
-        }
-
-        rebuildTabs(subs);
-        if (selectedTab == 0) {
-            content.addView(buildBanner(target, dataSimName, vpnBlocksIwlan, subs));
-            content.addView(buildQuickCard(s, subs));
-            content.addView(buildNetworkCard(s));
-            content.addView(buildVpnCard(s, vpns));
-        } else if (selectedTab == simCount + 1) {
-            LinearLayout logCard = card(getString(R.string.log_title));
-            logView = text(logBuffer.toString(), 12, R.color.subtext, false);
-            logView.setTypeface(Typeface.MONOSPACE);
-            logView.setTextIsSelectable(true);
-            logCard.addView(logView);
-            logCard.addView(button(getString(R.string.log_clear), false, () -> {
-                logBuffer.setLength(0);
-                if (logView != null) logView.setText("");
-            }));
-            content.addView(logCard);
-        } else {
-            int index = selectedTab - 1;
-            if (index < subs.length() && subs.optJSONObject(index) != null) {
-                content.addView(buildSimCard(subs.optJSONObject(index)));
-            } else {
-                LinearLayout c = card(null);
-                c.addView(text(getString(R.string.sim_empty), 15, R.color.text, false));
-                content.addView(c);
-            }
-        }
-        if (animateEntrance) {
-            animateEntrance = false;
-            animateCardsIn();
-        }
+        simCount = subs == null ? 0 : subs.length();
+        if (selectedTab > simCount + 1) selectedTab = 0;
+        ComposeUi.setStatus(uiState, s.toString());
+        ComposeUi.setMessage(uiState, null);
         if (autoApplyPending && !autoAppliedThisSession) {
             autoApplyPending = false;
             autoAppliedThisSession = true;
@@ -2534,45 +2474,66 @@ public class MainActivity extends Activity {
         sheetIn(dialog, sheet);
     }
 
-    /** Times each preset's HTTPS generate_204 endpoint; logs fastest first. */
-    private void testCaptiveLatency() {
+    /** Times each preset's HTTPS generate_204 endpoint in parallel; shows results in UI and log. */
+    public void testCaptiveLatency() {
         appendLog(getString(R.string.captive_latency_running));
-        executor.execute(() -> {
-            java.util.List<String[]> results = new java.util.ArrayList<>();
-            for (int i = 1; i < CaptivePresets.HOSTS.length; i++) {
+        main.post(() -> ComposeUi.setLatencyRunning(uiState, true));
+        java.util.concurrent.ExecutorService pool =
+                Executors.newFixedThreadPool(CaptivePresets.HOSTS.length - 1);
+        java.util.List<java.util.concurrent.Future<String[]>> futures = new ArrayList<>();
+        for (int i = 1; i < CaptivePresets.HOSTS.length; i++) {
+            final int idx = i;
+            futures.add(pool.submit(() -> {
                 long start = System.currentTimeMillis();
                 String result;
+                long sortMs = Long.MAX_VALUE;
                 try {
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                            new java.net.URL("https://" + CaptivePresets.HOSTS[i]
+                            new java.net.URL("https://" + CaptivePresets.HOSTS[idx]
                                     + "/generate_204").openConnection();
                     conn.setConnectTimeout(5000);
                     conn.setReadTimeout(5000);
                     conn.setInstanceFollowRedirects(false);
+                    conn.setRequestProperty("User-Agent", "PixelIMSNext");
                     int code = conn.getResponseCode();
                     long ms = System.currentTimeMillis() - start;
-                    result = code == 204 ? ms + " ms" : "HTTP " + code;
+                    sortMs = ms;
+                    result = code == 204 ? ms + " ms" : ms + " ms (HTTP " + code + ")";
                     conn.disconnect();
                 } catch (Exception e) {
-                    result = getString(R.string.captive_latency_failed);
+                    result = getString(R.string.captive_latency_failed)
+                            + " (" + e.getClass().getSimpleName() + ")";
                 }
-                results.add(new String[]{CaptivePresets.NAMES[i], result});
+                return new String[]{CaptivePresets.NAMES[idx], result,
+                        String.valueOf(sortMs)};
+            }));
+        }
+        pool.shutdown();
+        new Thread(() -> {
+            java.util.List<String[]> results = new ArrayList<>();
+            for (java.util.concurrent.Future<String[]> f : futures) {
+                try { results.add(f.get(12, java.util.concurrent.TimeUnit.SECONDS)); }
+                catch (Exception e) {
+                    results.add(new String[]{"?", getString(R.string.captive_latency_failed),
+                            String.valueOf(Long.MAX_VALUE)});
+                }
             }
-            results.sort((a, b) -> {
-                long ma = a[1].endsWith(" ms")
-                        ? Long.parseLong(a[1].split(" ")[0]) : Long.MAX_VALUE;
-                long mb = b[1].endsWith(" ms")
-                        ? Long.parseLong(b[1].split(" ")[0]) : Long.MAX_VALUE;
-                return Long.compare(ma, mb);
-            });
-            StringBuilder sb = new StringBuilder(
-                    getString(R.string.captive_latency_done));
+            results.sort((a, b) -> Long.compare(
+                    Long.parseLong(a[2]), Long.parseLong(b[2])));
+            StringBuilder sb = new StringBuilder(getString(R.string.captive_latency_done));
+            StringBuilder ui = new StringBuilder();
             for (String[] r : results) {
                 sb.append("\n").append(r[0]).append(": ").append(r[1]);
+                if (ui.length() > 0) ui.append("\n");
+                ui.append(r[0]).append("\t").append(r[1]);
             }
             String log = sb.toString();
-            main.post(() -> appendLog(log));
-        });
+            String uiText = ui.toString();
+            main.post(() -> {
+                ComposeUi.setLatency(uiState, uiText);
+                appendLog(log);
+            });
+        }).start();
     }
 
     private View buildVpnCard(JSONObject s, JSONArray vpns) {
@@ -2659,5 +2620,201 @@ public class MainActivity extends Activity {
         labels.addView(text(pkg, 11, R.color.subtext, false));
         row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return row;
+    }
+
+    // ---- Compose UI bridge: existing logic, new rendering ----
+    public String themeId() { return theme(); }
+    public String themeLabelPublic() { return themeLabel(); }
+    public boolean nightMode() { return isNight(); }
+    public boolean animOn() { return animEnabled(); }
+    public int paletteColor(int slot) {
+        int[] ids = {R.color.bg, R.color.card, R.color.accent, R.color.accent_bg,
+                R.color.ok_track, R.color.switch_track_off};
+        return color(ids[slot]);
+    }
+    public String[] themeIds() {
+        String[] out = new String[THEMES.length];
+        for (int i = 0; i < THEMES.length; i++) out[i] = THEMES[i][0];
+        return out;
+    }
+    public String[] themeNames() {
+        boolean zh = getResources().getConfiguration().getLocales().get(0)
+                .getLanguage().startsWith("zh");
+        String[] out = new String[THEMES.length];
+        for (int i = 0; i < THEMES.length; i++) out[i] = zh ? THEMES[i][1] : THEMES[i][2];
+        return out;
+    }
+    public int[] themeSwatches(int idx) {
+        if (idx == 0) return new int[]{0xFFF2B8C6, 0xFFA8C8EC, 0xFFB8E0C8};
+        int[] pal = PALETTES[idx][0];
+        return new int[]{0xFF000000 | pal[3], 0xFF000000 | pal[4], 0xFF000000 | pal[2]};
+    }
+    public void selectTheme(String id) {
+        prefs().edit().putString("theme", id).apply();
+        ComposeUi.setThemeId(uiState, id);
+    }
+    public void onShizukuBadge() { shizukuAction(); }
+    public void refreshNow() { lastStatus = null; refresh(); }
+    public void setLanguageTag(String tag) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LocaleManager lm = getSystemService(LocaleManager.class);
+            if (lm != null) lm.setApplicationLocales(LocaleList.forLanguageTags(tag));
+        }
+    }
+    public String languageTag() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LocaleManager lm = getSystemService(LocaleManager.class);
+            if (lm != null) return lm.getApplicationLocales().toLanguageTags();
+        }
+        return "";
+    }
+    public boolean prefBool(String key, boolean def) { return prefs().getBoolean(key, def); }
+    public String tiktokCountryCode() { return tiktokCountry(); }
+    public String tiktokCountryLabel() { return tiktokCountryName(); }
+    public String[][] tiktokCountries() { return TIKTOK_COUNTRIES; }
+    public String[] tiktokFlags() { return TIKTOK_FLAGS; }
+    public void selectCountry(String code) {
+        prefs().edit().putString("tiktokCountry", code).apply();
+        java.util.List<Integer> enabled = new ArrayList<>();
+        if (lastStatusJson != null) {
+            JSONArray subs = lastStatusJson.optJSONArray("subs");
+            if (subs != null) for (int k = 0; k < subs.length(); k++) {
+                JSONObject o = subs.optJSONObject(k);
+                JSONObject feats = o == null ? null : o.optJSONObject("features");
+                if (feats != null && feats.optBoolean("tiktokFix")) {
+                    enabled.add(o.optInt("subId"));
+                }
+            }
+        }
+        if (!enabled.isEmpty()) {
+            run(svc -> {
+                JSONArray all = new JSONArray();
+                for (int id : enabled) {
+                    mergeEvents(all, svc.setImsFeature(id, "tiktokFix:" + code, true));
+                }
+                return all.toString();
+            });
+        } else {
+            lastStatus = null;
+            refresh();
+        }
+    }
+    public void toggleIwlan(boolean on) {
+        recordGlobal("iwlanExcluded", on);
+        run(svc -> svc.setIwlanExcluded(on));
+    }
+    public void toggleAutoApply(boolean on) {
+        prefs().edit().putBoolean("autoApply", on).apply();
+        if (on) {
+            if (lastStatusJson != null) snapshotCurrent(lastStatusJson);
+            autoAppliedThisSession = true;
+            applyLastSettings();
+        }
+    }
+    public void toggleAutoUpdate(boolean on) {
+        prefs().edit().putBoolean("autoUpdate", on).apply();
+    }
+    public void applyLastNow() {
+        if (!prefs().contains("lastSettings") && lastStatusJson != null) {
+            snapshotCurrent(lastStatusJson);
+        }
+        applyLastSettings();
+    }
+    public void checkUpdateNow() { checkForUpdate(true); }
+    public void enableSelectedNow() { enableSelected(); }
+    public void factoryResetNow() {
+        prefs().edit().remove("lastSettings").putBoolean("autoApply", false).apply();
+        runSettings(null, true, true);
+    }
+    public void selectCaptive(String id) {
+        recordGlobal("captivePortalPreset", id);
+        run(svc -> svc.setCaptivePortalPreset(id));
+    }
+    public void toggleSimField(int sub, String field, boolean on) {
+        recordSimField(sub, field, on);
+        switch (field) {
+            case "autoDataSwitch": run(svc -> svc.setAutoDataSwitch(sub, on)); break;
+            case "networkBlock":
+                if (on) appendLog(getString(R.string.log_network_block_slow));
+                run(svc -> svc.setNetworkBlock(sub, on)); break;
+            case "crossSim": run(svc -> svc.setCrossSim(sub, on)); break;
+            case "wfcEnabled": run(svc -> svc.setWfc(sub, on)); break;
+            case "wfcRoamingEnabled": run(svc -> svc.setWfcRoaming(sub, on)); break;
+        }
+    }
+    public void toggleFeature(int sub, String id, boolean on) {
+        recordFeature(sub, id, on);
+        run(svc -> svc.setImsFeature(sub,
+                "tiktokFix".equals(id) ? "tiktokFix:" + tiktokCountry() : id, on));
+    }
+    public void resetFeatures(int sub) { run(svc -> svc.resetImsFeatures(sub)); }
+    public void injectCarrier(String csv) {
+        carrierCsv = csv;
+        run(svc -> svc.injectCarrierList(csv));
+    }
+    public String carrierCsvValue() { return carrierCsv; }
+    public void clearLog() {
+        logBuffer.setLength(0);
+        ComposeUi.setLog(uiState, "");
+    }
+    public String featureLabelPublic(String id) { return featureLabel(id); }
+    public String featureHintPublic(String id) {
+        String h = featureHint(id);
+        return h == null ? "" : h;
+    }
+    public String featureShortPublic(String id) { return featureShortLabel(id); }
+    public String imsTechPublic(int tech) { return imsTech(tech); }
+    public String appLabelPublic(String pkg) { return appLabel(pkg); }
+    public String[] featureIds() {
+        String[] out = new String[ImsFeatures.ALL.length];
+        for (int i = 0; i < ImsFeatures.ALL.length; i++) out[i] = ImsFeatures.ALL[i].id;
+        return out;
+    }
+    public String[] problemsFor(String statusJson) {
+        try {
+            JSONObject s = new JSONObject(statusJson);
+            JSONArray subs = s.optJSONArray("subs");
+            JSONObject target = null;
+            boolean vpnBlocks = false;
+            JSONArray vpns = s.optJSONArray("vpns");
+            for (int i = 0; vpns != null && i < vpns.length(); i++) {
+                if (vpns.optJSONObject(i).optBoolean("coversUid1000")) vpnBlocks = true;
+            }
+            for (int i = 0; subs != null && i < subs.length(); i++) {
+                JSONObject o = subs.optJSONObject(i);
+                if (o != null && !o.optBoolean("isDefaultData") && target == null) target = o;
+            }
+            if (target == null) return new String[0];
+            int tech = target.optInt("imsTech", -1);
+            boolean ok = target.optBoolean("imsRegistered") && (tech == 1 || tech == 2);
+            List<String> problems = new ArrayList<>();
+            for (WfcDiagnosis.Problem pr : WfcDiagnosis.diagnose(
+                    target.has("wfcEnabled"), target.optBoolean("wfcEnabled"),
+                    target.has("wfcRoamingEnabled"), target.optBoolean("wfcRoamingEnabled"),
+                    target.has("wfcAvailable"), target.optBoolean("wfcAvailable"),
+                    target.optString("homeMcc", null),
+                    target.optString("servingOperator", null),
+                    target.optBoolean("networkRoaming"))) {
+                switch (pr) {
+                    case CARRIER_WFC_UNAVAILABLE: problems.add(getString(R.string.problem_carrier_wfc)); break;
+                    case WFC_OFF: problems.add(getString(R.string.problem_wfc_off)); break;
+                    case WFC_ROAMING_OFF: problems.add(getString(R.string.problem_wfc_roaming_off)); break;
+                    case CAMPED_ABROAD: if (ok) problems.add(getString(R.string.problem_camped_abroad)); break;
+                }
+            }
+            if (!ok) {
+                if (!target.optBoolean("autoDataSwitch")) problems.add(getString(R.string.problem_auto_switch));
+                if (!target.optBoolean("crossSim")) problems.add(getString(R.string.problem_cross_sim));
+                if (target.has("crossSimAvailable") && !target.optBoolean("crossSimAvailable")) problems.add(getString(R.string.problem_carrier));
+                if (vpnBlocks) problems.add(getString(R.string.problem_vpn));
+                JSONObject iw = target.optJSONObject("iwlan");
+                if (iw != null && !iw.optBoolean("networkConnected")) problems.add(getString(R.string.problem_iwlan_network));
+                if (iw != null && iw.optBoolean("networkConnected") && !iw.optBoolean("epdgConnected")) problems.add(getString(R.string.problem_epdg));
+                if (problems.isEmpty()) problems.add(getString(R.string.problem_none));
+            }
+            return problems.toArray(new String[0]);
+        } catch (Exception e) {
+            return new String[0];
+        }
     }
 }
